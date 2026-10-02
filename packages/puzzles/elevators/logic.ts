@@ -28,48 +28,60 @@ export function generateQueue(elevators: number, rng: Rng): Group[] {
   return rng.shuffle(groups).map((g, i) => ({ ...g, id: `g${i}` }));
 }
 
+/** Groups trips by a key, in first-seen order. */
+function groupBy(trips: readonly Trip[], key: (trip: Trip) => number | null): Trip[][] {
+  const groups = new Map<number, Trip[]>();
+  for (const trip of trips) {
+    const k = key(trip);
+    if (k !== null) groups.set(k, [...(groups.get(k) ?? []), trip]);
+  }
+  return [...groups.values()];
+}
+
 /**
- * Resolves one turn:
- *   - Two players on the same elevator: it serves only one of their floors, chosen at random.
- *   - Two elevators to the same floor: only one of them serves it; the other trip is wasted.
- *   - A trip boards waiting groups for its floor in queue order while they fit.
+ * Resolves one turn. Each player picks an elevator and a floor:
+ *   - Two players on the same elevator: it makes one trip (one of them at random gets it), so
+ *     the other's pick is wasted.
+ *   - Two elevators to the same floor: one of them (at random) takes the passengers, so the
+ *     other trip is wasted.
+ *   - Different elevators to different floors: both trips run. That's the point: two elevators
+ *     should cover two floors.
+ *   - A trip boards waiting groups for its floor in queue order, skipping any that won't fit.
  */
 export function resolveTurn(
   queue: readonly Group[],
   picks: ReadonlyArray<{ player: string; pick: Pick }>,
-  elevators: number,
   capacity: number,
   rng: Rng,
 ): { trips: Trip[]; remaining: Group[]; delivered: Group[] } {
-  const trips: Trip[] = Array.from({ length: elevators }, (_, elevator) => {
-    const mine = picks.filter(
-      (p): p is { player: string; pick: { elevator: number; floor: number } } =>
-        p.pick !== 'idle' && p.pick.elevator === elevator,
-    );
-    if (mine.length === 0) {
-      return { elevator, floor: null, pickedBy: [], served: [], outcome: 'idle' };
-    }
-    const floors = [...new Set(mine.map((p) => p.pick.floor))].sort((a, b) => a - b);
-    return {
-      elevator,
-      floor: rng.pick(floors),
-      pickedBy: mine.map((p) => p.player),
-      served: [],
-      outcome: 'empty',
-    };
-  });
+  const trips: Trip[] = picks.map(({ player, pick }) =>
+    pick === 'idle'
+      ? { player, elevator: null, floor: null, served: [], people: 0, outcome: 'idle' }
+      : { player, ...pick, served: [], people: 0, outcome: 'empty' },
+  );
 
-  // Several elevators to one floor: a random one gets it, the rest are wasted.
-  const byFloor = new Map<number, Trip[]>();
-  for (const trip of trips) {
-    if (trip.floor !== null) byFloor.set(trip.floor, [...(byFloor.get(trip.floor) ?? []), trip]);
-  }
-  const serving = new Set<Trip>();
-  for (const group of byFloor.values()) {
-    const winner = rng.pick(group);
-    serving.add(winner);
-    for (const trip of group) if (trip !== winner) trip.outcome = 'blocked';
-  }
+  /** Keeps one trip of each clashing group (at random) and wastes the rest. */
+  const settle = (groups: Trip[][], on: 'elevator' | 'floor'): Trip[] =>
+    groups.map((group) => {
+      const winner = rng.pick(group);
+      for (const trip of group) {
+        if (trip !== winner) {
+          trip.outcome = 'wasted';
+          trip.clash = { on, with: winner.player };
+        }
+      }
+      return winner;
+    });
+  const running = settle(
+    groupBy(trips, (t) => t.elevator),
+    'elevator',
+  );
+  const serving = new Set(
+    settle(
+      groupBy(running, (t) => t.floor),
+      'floor',
+    ),
+  );
 
   let remaining = [...queue];
   const delivered: Group[] = [];
@@ -78,12 +90,12 @@ export function resolveTurn(
     let room = capacity;
     const boarded: Group[] = [];
     for (const group of remaining) {
-      if (group.floor !== trip.floor) continue;
-      if (group.size > room) break;
+      if (group.floor !== trip.floor || group.size > room) continue;
       room -= group.size;
       boarded.push(group);
     }
     trip.served = boarded.map((g) => g.id);
+    trip.people = capacity - room;
     trip.outcome = boarded.length > 0 ? 'served' : 'empty';
     remaining = remaining.filter((g) => !boarded.includes(g));
     delivered.push(...boarded);

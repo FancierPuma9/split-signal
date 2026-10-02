@@ -8,13 +8,7 @@ export const TURN_MS = 12_000;
 
 function resolve(state: State, ctx: Context, nowMs: number): State {
   const picks = ctx.players.map((p) => ({ player: p.id, pick: state.picks[p.id] ?? 'idle' }));
-  const { trips, remaining, delivered } = resolveTurn(
-    state.queue,
-    picks,
-    state.elevators,
-    state.capacity,
-    ctx.rng,
-  );
+  const { trips, remaining, delivered } = resolveTurn(state.queue, picks, state.capacity, ctx.rng);
   const turns = state.turns + 1;
   return {
     ...state,
@@ -23,7 +17,7 @@ function resolve(state: State, ctx: Context, nowMs: number): State {
     turns,
     turnStartedAt: nowMs,
     picks: {},
-    last: { turn: turns, picks, trips },
+    last: { turn: turns, trips },
     solved: remaining.length === 0,
   };
 }
@@ -32,12 +26,12 @@ const puzzle: PuzzleServerModule<State, View, Action> = {
   manifest,
 
   init({ rng, players }) {
-    const elevators = players.length;
     return {
       topFloor: TOP_FLOOR,
-      elevators,
+      // One elevator per player, but nobody owns one: everyone picks each turn.
+      elevators: players.length,
       capacity: CAPACITY,
-      queue: generateQueue(elevators, rng),
+      queue: generateQueue(players.length, rng),
       delivered: [],
       turns: 0,
       turnStartedAt: 0,
@@ -48,7 +42,6 @@ const puzzle: PuzzleServerModule<State, View, Action> = {
   },
 
   view(state, playerId, ctx) {
-    const teammates = ctx.players.filter((p) => p.id !== playerId);
     return {
       topFloor: state.topFloor,
       elevators: state.elevators,
@@ -59,8 +52,9 @@ const puzzle: PuzzleServerModule<State, View, Action> = {
       turnStartedAt: state.turnStartedAt,
       turnMs: TURN_MS,
       myPick: state.picks[playerId] ?? null,
-      teammatesReady: teammates.filter((p) => state.picks[p.id] !== undefined).length,
-      teammates: teammates.length,
+      ready: ctx.players
+        .filter((p) => p.id !== playerId && state.picks[p.id] !== undefined)
+        .map((p) => p.id),
       last: state.last,
       solved: state.solved,
     };

@@ -6,26 +6,32 @@ export interface Group {
   size: number;
 }
 
+/** Which elevator a player takes and where they send it, or nothing this turn. */
 export type Pick = { elevator: number; floor: number } | 'idle';
 
+/** What one player's pick came to on a turn. */
 export interface Trip {
-  elevator: number;
-  /** null when nobody sent this elevator anywhere. */
+  player: string;
+  /** null when they stayed put. */
+  elevator: number | null;
   floor: number | null;
-  /** Everyone who picked this elevator this turn. */
-  pickedBy: string[];
-  /** Groups delivered by this trip. */
+  /** Groups delivered. */
   served: string[];
+  /** How many people that was. */
+  people: number;
   /**
-   * served: delivered at least one group. empty: went where nobody was waiting (or everyone waiting
-   * was too big to fit). blocked: another elevator went to the same floor, so this trip was wasted.
-   * idle: nobody picked it.
+   * served: delivered at least one group. empty: nobody was waiting for that floor (or nobody
+   * waiting fit). wasted: someone else took the same elevator or went to the same floor, and
+   * their trip happened instead. idle: stayed put.
    */
-  outcome: 'served' | 'empty' | 'blocked' | 'idle';
+  outcome: 'served' | 'empty' | 'wasted' | 'idle';
+  /** For a wasted trip: what clashed, and with whom. */
+  clash?: { on: 'elevator' | 'floor'; with: string };
 }
 
 export interface State {
   topFloor: number;
+  /** One per player. */
   elevators: number;
   capacity: number;
   /** Waiting groups, in queue order. */
@@ -33,14 +39,10 @@ export interface State {
   delivered: Group[];
   turns: number;
   turnStartedAt: number;
-  /** This turn's secret choices. */
+  /** This turn's secret picks, by player. */
   picks: Record<string, Pick>;
-  /** The last turn, revealed to everyone: who picked what, and what each elevator did. */
-  last: {
-    turn: number;
-    picks: Array<{ player: string; pick: Pick }>;
-    trips: Trip[];
-  } | null;
+  /** The last turn, revealed to everyone: what each player picked and what came of it. */
+  last: { turn: number; trips: Trip[] } | null;
   solved: boolean;
 }
 
@@ -53,9 +55,10 @@ export interface View {
   turns: number;
   turnStartedAt: number;
   turnMs: number;
+  /** Your pick this turn, if you've made one. */
   myPick: Pick | null;
-  teammatesReady: number;
-  teammates: number;
+  /** Which teammates have picked (never what). */
+  ready: string[];
   last: State['last'];
   solved: boolean;
 }

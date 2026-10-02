@@ -5,6 +5,10 @@ import type { Action, Pick, State, View } from './types';
 
 /** A turn resolves when everyone has picked, or when this runs out (no pick means idle). */
 export const TURN_MS = 12_000;
+/** The first turn is longer, so nobody times out while still reading the board. */
+export const FIRST_TURN_MS = 30_000;
+
+const turnLength = (state: State) => (state.turns === 0 ? FIRST_TURN_MS : TURN_MS);
 
 function resolve(state: State, ctx: Context, nowMs: number): State {
   const picks = ctx.players.map((p) => ({ player: p.id, pick: state.picks[p.id] ?? 'idle' }));
@@ -50,7 +54,7 @@ const puzzle: PuzzleServerModule<State, View, Action> = {
       delivered: state.delivered.length,
       turns: state.turns,
       turnStartedAt: state.turnStartedAt,
-      turnMs: TURN_MS,
+      turnMs: turnLength(state),
       myPick: state.picks[playerId] ?? null,
       ready: ctx.players
         .filter((p) => p.id !== playerId && state.picks[p.id] !== undefined)
@@ -82,7 +86,7 @@ const puzzle: PuzzleServerModule<State, View, Action> = {
   },
 
   tick(state, nowMs, ctx) {
-    return nowMs - state.turnStartedAt >= TURN_MS ? resolve(state, ctx, nowMs) : state;
+    return nowMs - state.turnStartedAt >= turnLength(state) ? resolve(state, ctx, nowMs) : state;
   },
 
   isSolved: (state) => state.solved,

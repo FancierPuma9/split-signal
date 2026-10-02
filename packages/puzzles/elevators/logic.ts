@@ -28,6 +28,32 @@ export function generateQueue(elevators: number, rng: Rng): Group[] {
   return rng.shuffle(groups).map((g, i) => ({ ...g, id: `g${i}` }));
 }
 
+/** Who boards one trip to `floor`: waiting groups in queue order, skipping any that won't fit. */
+export function board(queue: readonly Group[], floor: number, capacity: number): Group[] {
+  let room = capacity;
+  const boarded: Group[] = [];
+  for (const group of queue) {
+    if (group.floor !== floor || group.size > room) continue;
+    room -= group.size;
+    boarded.push(group);
+  }
+  return boarded;
+}
+
+/** How many trips it takes to clear everyone waiting for `floor`. */
+export function tripsNeeded(queue: readonly Group[], floor: number, capacity: number): number {
+  let waiting = queue.filter((g) => g.floor === floor);
+  let trips = 0;
+  while (waiting.length > 0) {
+    const boarded = board(waiting, floor, capacity);
+    // A group bigger than a whole car can never board; stop rather than loop forever.
+    if (boarded.length === 0) break;
+    waiting = waiting.filter((g) => !boarded.includes(g));
+    trips++;
+  }
+  return trips;
+}
+
 /** Groups trips by a key, in first-seen order. */
 function groupBy(trips: readonly Trip[], key: (trip: Trip) => number | null): Trip[][] {
   const groups = new Map<number, Trip[]>();
@@ -87,15 +113,9 @@ export function resolveTurn(
   const delivered: Group[] = [];
   for (const trip of trips) {
     if (!serving.has(trip)) continue;
-    let room = capacity;
-    const boarded: Group[] = [];
-    for (const group of remaining) {
-      if (group.floor !== trip.floor || group.size > room) continue;
-      room -= group.size;
-      boarded.push(group);
-    }
+    const boarded = board(remaining, trip.floor ?? 0, capacity);
     trip.served = boarded.map((g) => g.id);
-    trip.people = capacity - room;
+    trip.people = boarded.reduce((sum, g) => sum + g.size, 0);
     trip.outcome = boarded.length > 0 ? 'served' : 'empty';
     remaining = remaining.filter((g) => !boarded.includes(g));
     delivered.push(...boarded);

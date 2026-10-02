@@ -15,11 +15,14 @@ a pattern together ("I always take A and the lower floor").
   - Different elevators, different floors: both trips run.
   - A trip boards waiting groups for its floor in queue order, skipping any that won't fit
     (6 people per car).
-- **Turns:** resolve when everyone has picked, or after 12 seconds (no pick means staying put).
+- **Turns:** resolve when everyone has picked, or after 12 seconds (30 for the first turn, so
+  nobody times out while still reading); no pick means staying put.
 - **Screen:** elevators are lettered (A, B, C) so they can't be mixed up with floors. Choose an
-  elevator (it stays chosen between turns), then tap a floor row; each row has a chip per waiting
-  group with its size. Last turn's picks are spelled out ("elevator A to floor 4: wasted, Sam took
-  elevator A too") and marked on the elevators and floors.
+  elevator (it stays chosen between turns), then tap a floor row. Each row shows who's waiting in
+  the lobby for that floor (a chip per group, with its size) and how many trips that takes
+  (`tripsNeeded`, the same boarding rule a turn uses). The lobby is drawn as floor 1 underneath.
+  Last turn's picks are spelled out ("elevator A to floor 4: wasted, Sam took elevator A too") and
+  marked on the elevators and floors.
 - **Win:** compare. Fewest turns to clear the lobby; ties go to the faster team.
 - **Comms:** none.
 - **Teams:** 2 players (2 elevators) or 3 (3 elevators).

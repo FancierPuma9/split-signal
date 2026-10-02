@@ -133,10 +133,46 @@
   border-color: #f5b041;
 }
 
+.caption {
+  margin: 0 0 -6px;
+  width: 100%;
+  font-size: 0.85rem;
+  opacity: 0.75;
+}
+
 .number {
+  display: grid;
   font-size: 1.5rem;
   font-weight: 800;
+  line-height: 1;
   text-align: center;
+}
+
+.number small {
+  font-size: 0.55rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  opacity: 0.6;
+}
+
+.trips {
+  font-size: 0.72rem;
+  opacity: 0.7;
+}
+
+/* The ground floor, under the floors you can pick. */
+.lobby {
+  display: grid;
+  grid-template-columns: 2.2em 1fr;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  border: 1px dashed rgb(255 255 255 / 18%);
+  font-size: 0.85rem;
+  opacity: 0.8;
 }
 
 .groups {

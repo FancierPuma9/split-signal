@@ -1,8 +1,8 @@
 import { createRng } from '@split-signal/shared';
 import { describe, expect, it } from 'vitest';
 import { startPuzzle, type HiddenInfo, type PuzzleDriver } from '../harness';
-import { CAPACITY, generateQueue, resolveTurn } from './logic';
-import puzzle, { TURN_MS } from './server';
+import { CAPACITY, generateQueue, resolveTurn, tripsNeeded } from './logic';
+import puzzle, { FIRST_TURN_MS, TURN_MS } from './server';
 import type { Action, Group, Pick, State, View } from './types';
 
 const g = (id: string, floor: number, size = 1): Group => ({ id, floor, size });
@@ -96,6 +96,15 @@ describe('resolveTurn', () => {
   });
 });
 
+describe('tripsNeeded', () => {
+  it('counts the trips to clear a floor, using the same boarding rule as a turn', () => {
+    const queue = [g('a', 3, 4), g('b', 3, 4), g('c', 3, 1), g('d', 5, 6)];
+    expect(tripsNeeded(queue, 3, CAPACITY)).toBe(2); // 4+1, then 4
+    expect(tripsNeeded(queue, 5, CAPACITY)).toBe(1);
+    expect(tripsNeeded(queue, 6, CAPACITY)).toBe(0);
+  });
+});
+
 describe('generateQueue', () => {
   it('is deterministic, sized to the team, and includes the big pair', () => {
     const a = generateQueue(2, createRng('s'));
@@ -159,11 +168,17 @@ describe('elevators', () => {
     expect(game.view(1).myPick).toBeNull(); // a fresh turn
   });
 
-  it('treats no pick as staying put when the turn timer runs out', () => {
+  it('treats no pick as staying put when the turn timer runs out, with a long first turn', () => {
     const game = startPuzzle(puzzle, { players: 2 });
-    game.advance(TURN_MS);
+    expect(game.view(0).turnMs).toBe(FIRST_TURN_MS);
+    game.advance(FIRST_TURN_MS - 100);
+    expect(game.state.turns).toBe(0);
+    game.advance(100);
     expect(game.state.turns).toBe(1);
     expect(game.state.last?.trips.every((t) => t.outcome === 'idle')).toBe(true);
+    expect(game.view(0).turnMs).toBe(TURN_MS);
+    game.advance(TURN_MS);
+    expect(game.state.turns).toBe(2);
   });
 
   it('rejects elevators and floors that do not exist', () => {

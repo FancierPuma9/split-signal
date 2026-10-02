@@ -1,6 +1,7 @@
 import type { PuzzleClientProps } from '@split-signal/shared';
 import { useState } from 'react';
 import styles from './client.module.css';
+import { tripsNeeded } from './logic';
 import type { Action, Trip, View } from './types';
 
 const people = (n: number) => `${n} ${n === 1 ? 'person' : 'people'}`;
@@ -124,10 +125,12 @@ export default function Elevators({
       </div>
       {needElevator && <p className={styles.hint}>Choose an elevator first.</p>}
 
+      <p className={styles.caption}>Who's waiting in the lobby, by the floor they want:</p>
       <div className={styles.building} aria-label="Floors">
         {floors.map((floor) => {
           const groups = groupsFor(floor);
           const waiting = groups.reduce((sum, g) => sum + g.size, 0);
+          const trips = tripsNeeded(groups, floor, view.capacity);
           const visits = lastTrips.filter((t) => t.floor === floor);
           return (
             <button
@@ -138,7 +141,10 @@ export default function Elevators({
               aria-pressed={mine?.floor === floor}
               aria-label={`Floor ${floor}, ${waiting ? `${people(waiting)} waiting` : 'nobody waiting'}`}
             >
-              <span className={styles.number}>{floor}</span>
+              <span className={styles.number}>
+                <small>floor</small>
+                {floor}
+              </span>
               <span className={styles.groups}>
                 {groups.length === 0 ? (
                   <span className={styles.nobody}>nobody waiting</span>
@@ -160,18 +166,30 @@ export default function Elevators({
                 {mine?.floor === floor && (
                   <span className={styles.going}>You · {letter(mine.elevator)}</span>
                 )}
+                {trips > 0 && (
+                  <span className={styles.trips}>
+                    needs {trips} trip{trips === 1 ? '' : 's'}
+                  </span>
+                )}
               </span>
             </button>
           );
         })}
+        <div className={styles.lobby} aria-hidden="true">
+          <span className={styles.number}>
+            <small>floor</small>1
+          </span>
+          <span>Lobby: everyone starts here and rides up</span>
+        </div>
       </div>
 
       <button className="secondary" onClick={() => send({ type: 'idle' })} disabled={view.solved}>
         Stay put this turn
       </button>
       <p className="small muted">
-        Each number is a group waiting for that floor. An elevator holds {view.capacity} people.{' '}
-        {view.delivered} groups delivered, {view.queue.length} still waiting.
+        Each chip is a group; the number is how many people. An elevator holds {view.capacity}, and
+        a group never splits up. {view.delivered} groups delivered, {view.queue.length} still
+        waiting.
       </p>
     </div>
   );

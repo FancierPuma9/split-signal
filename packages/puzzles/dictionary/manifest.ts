@@ -7,6 +7,12 @@ export const manifest: PuzzleManifest = {
   description:
     'The Sender sees the answer but has no mic: only sound buttons (BOOM, DING, CLAP…). The ' +
     'Receiver works the controls and can talk back. Each stage cleared unlocks more sounds.',
+  rules: [
+    "The Sender sees the answer but can't talk: only sound buttons (BOOM, DING, CLAP...).",
+    'The Receiver works the controls and can talk to the Sender.',
+    'Agree on what the sounds mean. Each stage you clear unlocks more sounds.',
+    'Most stages cleared wins.',
+  ],
   teams: { min: 1, max: 3 },
   playersPerTeam: { min: 2, max: 2 },
   winCondition: 'compare',

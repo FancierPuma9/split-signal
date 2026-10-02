@@ -14,6 +14,10 @@ describe('puzzle catalog', () => {
     }
   });
 
+  it('gives every match puzzle rules to keep on screen', () => {
+    for (const p of puzzles) expect(p.manifest.rules?.length, p.manifest.id).toBeGreaterThan(1);
+  });
+
   it('has a client.tsx for every registered puzzle, in a folder named after its id', () => {
     const registered = all.map((p) => p.manifest.id).sort();
     expect([...clientPuzzleIds].sort()).toEqual(registered);

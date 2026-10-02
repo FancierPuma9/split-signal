@@ -14,6 +14,12 @@ export const manifest: PuzzleManifest = {
   description:
     'The Navigator has the map; the Walker is inside, seeing one step around them. Guide them ' +
     'through the objectives and back out, with thirty seconds of talk each for the whole round.',
+  rules: [
+    'The Navigator sees the whole map and the objectives. The Walker sees only one step around them.',
+    'Talk with recorded clips, but each of you has just 30 seconds of talk for the whole round.',
+    'Walker: reach every objective in order, then get back to the exit.',
+    'Fastest out wins. If nobody gets out, the most progress wins.',
+  ],
   teams: { min: 1, max: 3 },
   playersPerTeam: { min: 2, max: 2 },
   winCondition: 'race',

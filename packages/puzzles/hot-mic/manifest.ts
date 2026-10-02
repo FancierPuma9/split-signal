@@ -6,6 +6,11 @@ export const manifest: PuzzleManifest = {
   description:
     "Run your lane without seeing its hazards; you see your partner's. Your mic only works while " +
     'you stand still, and you only hear while you stand still. Hitting a hazard costs 5 seconds.',
+  rules: [
+    "Run your lane. You can't see its hazards, but you can see your partner's.",
+    "Your mic works only while you're standing still, and you only hear while standing still.",
+    'Hitting a hazard costs 5 seconds. First team with everyone over the line wins.',
+  ],
   teams: { min: 1, max: 3 },
   // Three players run in a ring: each watches the next player's lane.
   playersPerTeam: { min: 2, max: 3 },

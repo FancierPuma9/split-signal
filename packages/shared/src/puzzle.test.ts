@@ -34,6 +34,17 @@ describe('validateManifest', () => {
     expect(validateManifest({ ...base, goal: ' ' })).toEqual(['goal cannot be empty']);
   });
 
+  it('accepts two to five short rules lines', () => {
+    expect(validateManifest({ ...base, rules: ['See it.', 'Say it.'] })).toEqual([]);
+    expect(validateManifest({ ...base, rules: ['Only one'] })).toEqual([
+      'rules needs 2 to 5 lines',
+    ]);
+    expect(validateManifest({ ...base, rules: ['Fine', ' '] })).toEqual([
+      'rules lines cannot be empty',
+    ]);
+    expect(validateManifest({ ...base, rules: ['Fine', 'x'.repeat(111)] })).toHaveLength(1);
+  });
+
   it('flags empty or duplicate signals', () => {
     expect(validateManifest({ ...base, comms: { type: 'signals', signals: [] } })).toHaveLength(1);
     expect(

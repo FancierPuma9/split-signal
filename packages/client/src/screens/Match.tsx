@@ -114,6 +114,13 @@ export function Match({
         {view.phase === 'countdown' && (
           <div className="countdown">{Math.max(1, Math.ceil(remainingMs / 1000))}</div>
         )}
+        {view.phase === 'playing' && view.puzzle.manifest.rules && (
+          <RulesStrip
+            key={view.puzzle.id}
+            puzzleId={view.puzzle.id}
+            rules={view.puzzle.manifest.rules}
+          />
+        )}
         {view.phase === 'playing' && myTeam && me && (
           <div className="puzzle">
             {puzzleView ? (
@@ -327,7 +334,15 @@ function Intro({ view, onClose }: { view: MatchView; onClose?: () => void }) {
         Round {view.round + 1} of {view.totalRounds}
       </span>
       <h2>{manifest.name}</h2>
-      <p>{manifest.description}</p>
+      {manifest.rules ? (
+        <ol className="intro-rules">
+          {manifest.rules.map((rule) => (
+            <li key={rule}>{rule}</li>
+          ))}
+        </ol>
+      ) : (
+        <p>{manifest.description}</p>
+      )}
       <ul className="intro-facts">
         <li>{commsLine(manifest)}</li>
         <li>
@@ -344,6 +359,45 @@ function Intro({ view, onClose }: { view: MatchView; onClose?: () => void }) {
         </button>
       )}
     </div>
+  );
+}
+
+/** The puzzle's rules, kept on screen while playing. Folds away; remembered per puzzle. */
+function RulesStrip({ puzzleId, rules }: { puzzleId: string; rules: string[] }) {
+  const storageKey = `split-signal:rules-folded:${puzzleId}`;
+  const [folded, setFolded] = useState(() => {
+    try {
+      return localStorage.getItem(storageKey) === '1';
+    } catch {
+      return false;
+    }
+  });
+  const toggle = () => {
+    const next = !folded;
+    setFolded(next);
+    try {
+      if (next) localStorage.setItem(storageKey, '1');
+      else localStorage.removeItem(storageKey);
+    } catch {
+      // Storage can be blocked; folding still works for this round.
+    }
+  };
+  return (
+    <section className={`rules-strip${folded ? ' folded' : ''}`} aria-label="Rules">
+      <div className="rules-head">
+        <strong>Rules</strong>
+        <button className="link small" onClick={toggle} aria-expanded={!folded}>
+          {folded ? 'Show' : 'Hide'}
+        </button>
+      </div>
+      {!folded && (
+        <ol>
+          {rules.map((rule) => (
+            <li key={rule}>{rule}</li>
+          ))}
+        </ol>
+      )}
+    </section>
   );
 }
 

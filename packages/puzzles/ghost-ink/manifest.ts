@@ -9,6 +9,12 @@ export const manifest: PuzzleManifest = {
   description:
     'One of you sees a scene, the rest have to rebuild it. The only way to explain is ink that ' +
     'fades a second after it is drawn.',
+  rules: [
+    'The Drawer sees a scene of objects. The Placer has the objects and a blank canvas.',
+    'The Drawer can only draw, and the ink fades after a second.',
+    "Placer: put each object where it is in the Drawer's scene, then submit.",
+    'The closer the objects, the higher the score.',
+  ],
   teams: { min: 1, max: 3 },
   // One Drawer; with three players, two Placers split the palette between them.
   playersPerTeam: { min: 2, max: 3 },

@@ -13,6 +13,12 @@ export const manifest: PuzzleManifest = {
     'Everyone secretly picks 1 to 6. Picks score face value, but the low numbers hunt the high ' +
     'ones: 1 beats 6, 2 beats 5, 3 beats 4. Teammates who pick the same number only score it ' +
     'once. No talking: all you have is what everyone picked last turn.',
+  rules: [
+    'Each turn everyone secretly picks a number from 1 to 6. It scores its face value.',
+    'Low numbers hunt high ones from other teams: 1 beats 6, 2 beats 5, 3 beats 4.',
+    'Teammates who pick the same number only score it once. No talking.',
+    'Highest total after 10 turns wins.',
+  ],
   teams: { min: 2, max: 3 },
   playersPerTeam: { min: 2, max: 2 },
   winCondition: 'compare',

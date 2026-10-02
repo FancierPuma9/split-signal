@@ -11,6 +11,12 @@ export const manifest: PuzzleManifest = {
     'You can see everyone else’s target but not your own. Every turn, everyone sends everyone ' +
     'else a direction. Your partner wants you home; the others want you lost. Hints arrive ' +
     'anonymous and shuffled, so read the crowd, not the messengers.',
+  rules: [
+    "You can see everyone else's target square, but not your own.",
+    'Each turn, send every other player a direction: help your partner, mislead the other teams.',
+    'The hints you get arrive anonymous and shuffled. Then everyone moves at once.',
+    'First team with both players home wins.',
+  ],
   teams: { min: 2, max: 3 },
   playersPerTeam: { min: 2, max: 2 },
   winCondition: 'race',

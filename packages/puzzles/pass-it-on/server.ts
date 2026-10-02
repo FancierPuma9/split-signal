@@ -26,6 +26,14 @@ export function manifestFor(variant: PassItOnVariant): PuzzleManifest {
     id: variant.id,
     name: variant.name,
     description: variant.description,
+    rules: [
+      'Your team sits in a ring: every clip you record goes only to the next person.',
+      variant.transform.kind === 'reverse'
+        ? 'Clips arrive playing backwards.'
+        : 'Clips arrive chopped into pieces and shuffled.',
+      'The Reader has the steps in glyphs, the Keyholder what the glyphs mean, the Builder the parts.',
+      `Builder: build all six steps, then press Finish. Each wrong step adds ${PENALTY_MS / 1000} seconds.`,
+    ],
     teams: { min: 1, max: 3 },
     playersPerTeam: { min: 3, max: 4 },
     winCondition: 'race',

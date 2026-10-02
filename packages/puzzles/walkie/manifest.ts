@@ -7,6 +7,11 @@ export const manifest: PuzzleManifest = {
     'Two rooms, one each. Every switch in yours works a gate in theirs. Only one of you is live ' +
     'at a time, able to see, move and talk; the other sees black and listens. Control swaps ' +
     'without warning, mid-sentence if it likes.',
+  rules: [
+    "Two rooms, one each. The switches in your room work the gates in your partner's.",
+    'Only one of you is live at a time (can see, move and talk); the other sees black and listens.',
+    'Control swaps without warning. First team with both players on their exits wins.',
+  ],
   teams: { min: 1, max: 3 },
   playersPerTeam: { min: 2, max: 2 },
   winCondition: 'race',

@@ -18,6 +18,12 @@ export const manifest: PuzzleManifest = {
     'A painting is up for auction and everyone can hear everyone. One team has an Appraiser ' +
     'who knows what it is worth; the Seller’s team is guessing. Win it for less than it’s worth, ' +
     'without saying so loud enough for the other Bidder to work it out.',
+  rules: [
+    'A painting goes up for auction, and everyone hears everyone.',
+    "Appraisers know what it's worth; the Seller's team is guessing. Bidders do the bidding.",
+    "Win it for less than it's worth and your team earns the difference. Overpaying loses money.",
+    "Don't let the other Bidder work out the price.",
+  ],
   teams: { min: 2, max: 3 },
   playersPerTeam: { min: 2, max: 2 },
   winCondition: 'compare',

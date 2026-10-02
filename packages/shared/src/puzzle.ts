@@ -23,8 +23,14 @@ export interface PuzzleManifest {
   /** Kebab-case, must match the puzzle's folder name. */
   id: string;
   name: string;
-  /** One or two sentences, shown at round intro. */
+  /** One or two sentences: what the puzzle is about. Shown at round intro without `rules`. */
   description: string;
+  /**
+   * The rules in two to five short steps, in plain words for someone who has never played: who
+   * sees what, what you do, what you can't do, how you win. Listed at the intro and kept on screen
+   * during the round. Every match catalog puzzle has them.
+   */
+  rules?: string[];
   /** How many teams can compete in this puzzle. */
   teams: Range;
   /** How many players per team it supports. */
@@ -357,6 +363,10 @@ function checkRange(label: string, range: Range | undefined, errors: string[]): 
 }
 
 /** Returns a list of problems with a manifest; empty means valid. */
+const MAX_RULES = 5;
+/** Short enough to read at a glance on a phone. */
+const MAX_RULE_LENGTH = 110;
+
 export function validateManifest(m: PuzzleManifest): string[] {
   const errors: string[] = [];
   if (!PUZZLE_ID.test(m.id)) errors.push(`id "${m.id}" must be kebab-case`);
@@ -369,6 +379,17 @@ export function validateManifest(m: PuzzleManifest): string[] {
   }
   if (!(m.timeLimitSeconds > 0)) errors.push('timeLimitSeconds must be positive');
   if (m.goal !== undefined && !m.goal.trim()) errors.push('goal cannot be empty');
+  if (m.rules !== undefined) {
+    if (m.rules.length < 2 || m.rules.length > MAX_RULES) {
+      errors.push(`rules needs 2 to ${MAX_RULES} lines`);
+    }
+    for (const line of m.rules) {
+      if (!line.trim()) errors.push('rules lines cannot be empty');
+      else if (line.length > MAX_RULE_LENGTH) {
+        errors.push(`rules lines must be at most ${MAX_RULE_LENGTH} characters: "${line}"`);
+      }
+    }
+  }
   if (m.raceGraceMs !== undefined && !(m.raceGraceMs >= 0)) {
     errors.push('raceGraceMs cannot be negative');
   }

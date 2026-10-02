@@ -6,6 +6,11 @@ export const manifest: PuzzleManifest = {
   description:
     'You both see the same odd-shaped board. The Sender sees which cells to fill; the Receiver ' +
     "fills them. The Sender's only channel is one button: a tone lasts as long as it's held.",
+  rules: [
+    'You both see the same odd-shaped board. The Sender sees which cells should be filled.',
+    "The Sender's only way to talk is one button: a tone that lasts as long as it's held.",
+    'Receiver: fill the cells and submit. A wrong submit costs 8 seconds. Fastest wins.',
+  ],
   teams: { min: 1, max: 3 },
   // Three players: one Sender, two Receivers with half the board each.
   playersPerTeam: { min: 2, max: 3 },

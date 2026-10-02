@@ -41,7 +41,14 @@ inside a route-length band.
 export const manifest: PuzzleManifest = {
   id: 'my-puzzle', // the folder name
   name: 'My Puzzle',
-  description: 'One or two sentences, shown at round intro.',
+  description: 'One or two sentences: what the puzzle is about.',
+  // Two to five plain steps for someone who has never played (110 characters each at most):
+  // who sees what, what you do, what you can't do, how you win. Listed at the intro and kept on
+  // screen during the round. Every match catalog puzzle needs them (catalog.test.ts checks).
+  rules: [
+    'The Guide sees the map; the Walker sees one step around them.',
+    'Talk the Walker to the exit. First team out wins.',
+  ],
   teams: { min: 1, max: 3 },
   playersPerTeam: { min: 2, max: 2 },
   winCondition: 'race', // or 'compare'

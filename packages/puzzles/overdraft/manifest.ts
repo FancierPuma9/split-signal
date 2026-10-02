@@ -9,6 +9,12 @@ export const manifest: PuzzleManifest = {
   description:
     'Pick the right items on your board, but only your teammates know which they are. Every clip ' +
     'goes to both of them, the team has 12 for the whole round, and each is cut off at 2 seconds.',
+  rules: [
+    'Each of you has a board of look-alike pictures. Your teammates know which ones you should pick.',
+    'Every clip goes to both teammates, cut off at 2 seconds, and the team has 12 for the round.',
+    'A wrong pick and a missed pick both cost a point.',
+    'Most points wins.',
+  ],
   teams: { min: 1, max: 3 },
   playersPerTeam: { min: 3, max: 3 },
   winCondition: 'compare',

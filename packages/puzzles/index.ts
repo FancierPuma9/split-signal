@@ -15,7 +15,6 @@ import melodySort from './melody-sort/server';
 import overdraft from './overdraft/server';
 import padlock from './padlock/server';
 import passItOn from './pass-it-on/server';
-import passItOnReversed from './pass-it-on-reversed/server';
 import patchwork from './patchwork/server';
 import pickSix from './pick-six/server';
 import pressTheButton from './press-the-button/server';
@@ -54,7 +53,6 @@ export const puzzles: readonly AnyPuzzleServerModule[] = [
   walkie,
   patchwork,
   passItOn,
-  passItOnReversed,
   telegraph,
   dictionary,
   overdraft,

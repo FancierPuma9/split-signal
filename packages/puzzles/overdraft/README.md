@@ -2,12 +2,12 @@
 
 Three players, each with a board of eight look-alike pictures. Each must pick the right ones, but
 which ones are right is known only by their teammates: the answers for A's board are split between
-B and C, and so on round. Every clip goes to both teammates at once, the team has twelve for the
+B and C, and so on round. Every clip goes to both teammates at once, the team has fifteen for the
 whole round, and each is cut off at two seconds, about five words, so you can't address someone
 and instruct them in the same breath. Nobody knows how many answers they need, so a listener can
 never assume a clip was for them.
 
-- **Comms:** `{ type: 'budget-clips', maxSeconds: 2, budgetSends: 12, budgetScope: 'team' }`.
+- **Comms:** `{ type: 'budget-clips', maxSeconds: 2, budgetSends: 15, budgetScope: 'team' }`.
   Clips go to every teammate (the default routing); longer clips are cut off at playback and still
   cost a send. Received clips can be replayed for free.
 - **Deal:** 5-7 answers spread unevenly over the three boards (a board may have none, at most four),

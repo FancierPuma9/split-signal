@@ -117,7 +117,7 @@ describe('overdraft', () => {
     expect(overdraft.manifest.comms).toEqual({
       type: 'budget-clips',
       maxSeconds: 2,
-      budgetSends: 12,
+      budgetSends: 15,
       budgetScope: 'team',
     });
   });

@@ -1,29 +1,32 @@
 # Pass It On
 
-Three or four players in a ring. Every clip goes to the next seat only, and arrives chopped into
-600 ms slices and shuffled. To answer the person who feeds you, you send the answer forward, all
-the way round the ring, through people who each have to unscramble it before passing it on.
+Telephone, scrambled. The team stands in a line. The first player sees a short phrase and records
+it; the clip reaches the next player chopped into 600 ms slices and shuffled. They work out what
+was said and record it again for the player after them, and so on down the line. The last player
+picks the phrase out of five look-alikes ("The cat sat on the mat", "The bat sat on the hat",
+"The cap sat on the mat"...). Then the line moves along one seat and a new phrase starts, until
+time runs out.
 
-- **Roles (3):** the **Keyholder** has what each glyph means (parts and tools), the **Reader** has
-  the six steps written in glyphs (part, slot, tool), the **Builder** has the parts, slots and
-  tools. Ring: Keyholder → Reader → Builder → Keyholder, so the Builder's questions go to the
-  Keyholder, who can only relay them to the Reader.
-- **Roles (4):** adds the **Toolsmith**, who has which tool each step needs (the glyphs then cover
-  parts only). Ring: Keyholder → Toolsmith → Reader → Builder → Keyholder.
-- Roles keep their ring order and move one seat on each round.
-- **Comms:** `{ type: 'clips', maxSeconds: 5, direction: 'ring', transform: { kind: 'shuffle',
-sliceMs: 600 } }`. The server routes each clip to the next seat and ships a seed; the receiver's
-  client scrambles it (same trust model as Radio Tune's distortion). Recent clips can be replayed.
-- **Build:** six steps, each attaching one of ten parts to one of four slots, two to four finished
-  with one of three tools. Attach appends a step, a tool finishes the last step, undo removes it.
-  There's no live feedback: when all six are on the Builder presses Finish.
-- **Win:** `race` on time plus 15 s for every wrong step. Other teams get 90 s after the first
-  finish (the most a sloppy finish can cost), so a careful team can still win.
-- **What each side knows:** the Builder never sees the steps or the key; the Reader sees glyphs,
-  never what they mean; the Keyholder never sees the steps; the Toolsmith sees only tools.
-- **Reveal:** every step, right or wrong, with what was built.
-
-## Reverse Charges
-
-`pass-it-on-reversed` is the same puzzle with `transform: { kind: 'reverse' }`: every clip plays
-backwards. It's a separate catalog entry so a match can pick either.
+- **Line:** everyone in seat order, starting one seat further on each round and moving one seat
+  along with every phrase, so everyone takes turns at each end. Two players is first and last
+  with nobody between (swapping each phrase); three or four adds relays.
+- **Comms:** `{ type: 'clips', maxSeconds: 5, direction: 'one-way', transform: { kind: 'shuffle',
+sliceMs: 600 } }`. `onClip` sends each clip to the next player only, and refuses the last
+  player's. The server ships a seed and the receiver's client scrambles the clip (same trust model
+  as Radio Tune's distortion). Anyone can send again, and received clips replay for free.
+- **Picking:** the last player picks one of the five. Right is +1 and starts the next phrase; each
+  wrong guess is -1 and crosses that option out. A random guess loses points on average, so
+  listening beats guessing.
+- **Round:** 4 minutes, as many phrases as you can. Every team is dealt the same phrases in the
+  same order at the start (all 30 sets, so nobody runs out).
+- **Win:** `compare` on `points` (right minus wrong); ties go to whoever got their last one right
+  first (`elapsedMs`). `moves` counts wrong guesses.
+- **What each side knows:** only the first player sees the phrase; only the last sees the options;
+  relays see neither.
+- **Phrases:** `phrases.ts`, sets of five that differ by a sound-alike word or two, or word order,
+  so a mangled message lands on a near miss. Add sets freely; each phrase should fit in one clip.
+- **Reveal:** every phrase got right (with its wrong guesses), the one still going at the buzzer,
+  and the points.
+- **History:** it was a build puzzle (Keyholder, Reader, Builder, glyphs and parts passed round
+  the ring), which playtesting found far too hard even when cut down; and a Reverse Charges variant
+  with clips played backwards, which was unplayable. Both were replaced by this.

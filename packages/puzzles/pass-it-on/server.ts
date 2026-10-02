@@ -1,168 +1,147 @@
-import type { ClipTransform, PuzzleManifest, PuzzleServerModule } from '@split-signal/shared';
-import { PARTS, SLOTS, STEPS, TOOLS, countWrong, newState, sameStep } from './assembly';
-import type { Action, State, View } from './types';
+import type { PuzzleManifest, PuzzleServerModule } from '@split-signal/shared';
+import { PHRASE_SETS } from './phrases';
+import type { Action, Role, State, View } from './types';
 
-/** Added to the finishing time for every step that doesn't match. */
-export const PENALTY_MS = 15_000;
-
-export interface PassItOnVariant {
-  id: string;
-  name: string;
-  description: string;
-  transform: ClipTransform;
-}
-
-export const SHUFFLED: PassItOnVariant = {
+export const manifest: PuzzleManifest = {
   id: 'pass-it-on',
   name: 'Pass It On',
   description:
-    'Clips only go one way round your team, and they arrive chopped up and shuffled. The ' +
-    'Builder has the parts, the Reader the steps in glyphs, the Keyholder what the glyphs mean.',
-  transform: { kind: 'shuffle', sliceMs: 600 },
+    'Telephone, scrambled. The first of you says a phrase; every clip reaches the next player ' +
+    'chopped up and shuffled, and they pass on what they think they heard. The last player picks ' +
+    'the phrase out of a list of look-alikes. Then the line moves along and it starts again.',
+  rules: [
+    'You stand in a line. The first player sees a phrase and records it for the next one.',
+    'Every clip arrives chopped into pieces and shuffled. Listen, work it out, record it again.',
+    'The last player picks the phrase from a list of look-alikes: +1 if right, -1 per wrong guess.',
+    'Then the line moves along and a new phrase starts. Most points when time runs out wins.',
+  ],
+  teams: { min: 1, max: 3 },
+  // Two players is first and last with nobody between; three or four adds relays.
+  playersPerTeam: { min: 2, max: 4 },
+  winCondition: 'compare',
+  goal: 'Most points wins: +1 per phrase, -1 per wrong guess',
+  timeLimitSeconds: 240,
+  comms: {
+    type: 'clips',
+    maxSeconds: 5,
+    direction: 'one-way',
+    transform: { kind: 'shuffle', sliceMs: 600 },
+  },
 };
 
-export function manifestFor(variant: PassItOnVariant): PuzzleManifest {
-  return {
-    id: variant.id,
-    name: variant.name,
-    description: variant.description,
-    rules: [
-      'Your team sits in a ring: every clip you record goes only to the next person.',
-      variant.transform.kind === 'reverse'
-        ? 'Clips arrive playing backwards.'
-        : 'Clips arrive chopped into pieces and shuffled.',
-      'The Reader has the steps in glyphs, the Keyholder what the glyphs mean, the Builder the parts.',
-      `Builder: build all six steps, then press Finish. Each wrong step adds ${PENALTY_MS / 1000} seconds.`,
-    ],
-    teams: { min: 1, max: 3 },
-    playersPerTeam: { min: 3, max: 4 },
-    winCondition: 'race',
-    goal: `Fastest build wins; every wrong step adds ${PENALTY_MS / 1000}s`,
-    timeLimitSeconds: 240,
-    // A team that finishes with mistakes can still be beaten by one that takes longer but gets
-    // it right, so the others get time to finish.
-    raceGraceMs: PENALTY_MS * STEPS,
-    comms: { type: 'clips', maxSeconds: 5, direction: 'ring', transform: variant.transform },
-  };
-}
+/** The line for the nth phrase: seat order, starting n seats on. */
+const lineFor = (seats: readonly string[], n: number) =>
+  seats.map((_, i) => seats[(i + n) % seats.length]!);
 
-export function createPassItOn(variant: PassItOnVariant): PuzzleServerModule<State, View, Action> {
-  const builder = (state: State, playerId: string) => state.roles[playerId] === 'builder';
+const current = (state: State) => state.deck[state.done.length];
 
-  return {
-    manifest: manifestFor(variant),
+const roleOf = (state: State, playerId: string): Role | null => {
+  const i = state.chain.indexOf(playerId);
+  if (i < 0) return null;
+  return i === 0 ? 'source' : i === state.chain.length - 1 ? 'picker' : 'relay';
+};
 
-    init({ rng, players, roundIndex }) {
-      if (players.length < 3) throw new Error('Pass It On needs 3 or 4 players');
-      return newState(rng, players, roundIndex);
-    },
+const pointsOf = (state: State) => state.done.length - state.misses;
 
-    view(state, playerId): View {
-      switch (state.roles[playerId]) {
-        case 'builder':
-          return {
-            role: 'builder',
-            parts: [...PARTS],
-            tools: [...TOOLS],
-            slots: SLOTS,
-            steps: STEPS,
-            assembly: state.assembly,
-            finished: state.finishedAt !== null,
-          };
-        case 'reader':
-          return {
-            role: 'reader',
-            glyphs: state.glyphs,
-            steps: state.target.map((step) => ({
-              glyph: state.partGlyph[step.part]!,
-              slot: step.slot,
-              ...(state.toolsmith
-                ? {}
-                : { toolGlyph: step.tool === null ? null : state.toolGlyph[step.tool]! }),
-            })),
-          };
-        case 'toolsmith':
-          return {
-            role: 'toolsmith',
-            tools: state.target.map((step, i) => ({
-              step: i + 1,
-              tool: TOOLS.find((t) => t.id === step.tool) ?? null,
-            })),
-          };
-        default:
-          return {
-            role: 'keyholder',
-            glyphs: state.glyphs,
-            parts: PARTS.map((part) => ({ glyph: state.partGlyph[part.id]!, part })),
-            ...(state.toolsmith
-              ? {}
-              : { tools: TOOLS.map((tool) => ({ glyph: state.toolGlyph[tool.id]!, tool })) }),
-          };
-      }
-    },
+const puzzle: PuzzleServerModule<State, View, Action> = {
+  manifest,
 
-    apply(state, playerId, action, ctx) {
-      if (!builder(state, playerId)) return { reject: 'Only the Builder builds' };
-      switch (action?.type) {
-        case 'attach': {
-          if (!PARTS.some((p) => p.id === action.partId)) return { reject: 'No such part' };
-          if (!Number.isInteger(action.slot) || action.slot < 1 || action.slot > SLOTS) {
-            return { reject: 'No such slot' };
-          }
-          if (state.assembly.length >= STEPS) return { reject: `That's all ${STEPS} steps` };
-          if (state.assembly.some((s) => s.part === action.partId)) {
-            return { reject: 'That part is already on' };
-          }
-          const step = { part: action.partId, slot: action.slot, tool: null };
-          return { state: { ...state, assembly: [...state.assembly, step] } };
-        }
-        case 'useTool': {
-          if (!TOOLS.some((t) => t.id === action.toolId)) return { reject: 'No such tool' };
-          const last = state.assembly.at(-1);
-          if (!last) return { reject: 'Attach a part first' };
-          if (last.tool === action.toolId) return { state };
-          const assembly = [...state.assembly.slice(0, -1), { ...last, tool: action.toolId }];
-          return { state: { ...state, assembly } };
-        }
-        case 'undo':
-          if (state.assembly.length === 0) return { reject: 'Nothing to undo' };
-          return { state: { ...state, assembly: state.assembly.slice(0, -1) } };
-        case 'finish':
-          if (state.assembly.length < STEPS) return { reject: `Build all ${STEPS} steps first` };
-          return {
-            state: {
-              ...state,
-              finishedAt: ctx.elapsedMs,
-              wrong: countWrong(state.target, state.assembly),
-            },
-          };
-        default:
-          return { reject: 'Unknown action' };
-      }
-    },
+  init({ rng, players, roundIndex }) {
+    if (players.length < 2) throw new Error('Pass It On needs at least 2 players');
+    const seats = [...players].sort((a, b) => a.seat - b.seat).map((p) => p.id);
+    // Every set once, in a seeded order, each with its options shuffled and an answer picked.
+    const deck = rng.shuffle(PHRASE_SETS).map((set) => {
+      const options = rng.shuffle(set);
+      return { options, answer: rng.int(0, options.length - 1) };
+    });
+    return {
+      seats,
+      // The line starts one seat further on each round, and moves along with each phrase.
+      start: roundIndex,
+      chain: lineFor(seats, roundIndex),
+      deck,
+      done: [],
+      wrong: [],
+      misses: 0,
+      lastRightAt: null,
+    };
+  },
 
-    reveal(state) {
-      return {
-        role: 'reveal',
-        steps: state.target.map((target, i) => ({
-          target,
-          built: state.assembly[i] ?? null,
-          right: sameStep(target, state.assembly[i]),
-        })),
-        wrong: state.finishedAt === null ? countWrong(state.target, state.assembly) : state.wrong,
-        penaltyMs: PENALTY_MS,
-        parts: [...PARTS],
-        tools: [...TOOLS],
-      };
-    },
+  view(state, playerId): View {
+    const now = current(state);
+    const common = {
+      chain: state.chain,
+      phraseNumber: state.done.length + 1,
+      right: state.done.length,
+      misses: state.misses,
+      points: pointsOf(state),
+      wrongNow: state.wrong.length,
+      last: state.done.at(-1) ?? null,
+    };
+    switch (now ? roleOf(state, playerId) : null) {
+      case 'source':
+        return { ...common, role: 'source', phrase: now!.options[now!.answer]! };
+      case 'picker':
+        return { ...common, role: 'picker', options: now!.options, wrong: state.wrong };
+      default:
+        return { ...common, role: 'relay' };
+    }
+  },
 
-    isSolved: (state) => state.finishedAt !== null,
+  apply(state, playerId, action, ctx) {
+    if (action?.type !== 'pick') return { reject: 'Unknown action' };
+    if (roleOf(state, playerId) !== 'picker') return { reject: 'Only the last player picks' };
+    const now = current(state);
+    if (!now) return { reject: 'No phrases left' };
+    const { option } = action;
+    if (!Number.isInteger(option) || option < 0 || option >= now.options.length) {
+      return { reject: 'No such phrase' };
+    }
+    if (state.wrong.includes(option)) return { reject: 'That one was wrong' };
+    if (option !== now.answer) {
+      return { state: { ...state, wrong: [...state.wrong, option], misses: state.misses + 1 } };
+    }
+    const done = [...state.done, { phrase: now.options[now.answer]!, wrong: state.wrong.length }];
+    return {
+      state: {
+        ...state,
+        done,
+        chain: lineFor(state.seats, state.start + done.length),
+        wrong: [],
+        lastRightAt: ctx.elapsedMs,
+      },
+    };
+  },
 
-    score: (state) =>
-      state.finishedAt === null
-        ? {}
-        : { elapsedMs: state.finishedAt + state.wrong * PENALTY_MS, moves: state.wrong },
-  };
-}
+  // Each clip goes to the next player in line; the last one has nobody to tell.
+  onClip(state, from) {
+    const i = state.chain.indexOf(from);
+    if (i < 0) return { reject: "You're not in the line" };
+    const next = state.chain[i + 1];
+    if (!next) return { reject: "You're last in line: pick the phrase" };
+    return { deliveries: [{ to: next, params: {} }] };
+  },
 
-export default createPassItOn(SHUFFLED);
+  reveal: (state) => {
+    const now = current(state);
+    return {
+      role: 'reveal',
+      done: state.done,
+      unfinished: now ? now.options[now.answer]! : '',
+      misses: state.misses,
+      points: pointsOf(state),
+    };
+  },
+
+  // Everyone plays the full round, unless a team gets through every phrase.
+  isSolved: (state) => current(state) === undefined,
+
+  // Most points wins; ties go to whoever got their last one right first.
+  score: (state) => ({
+    points: pointsOf(state),
+    moves: state.misses,
+    ...(state.lastRightAt === null ? {} : { elapsedMs: state.lastRightAt }),
+  }),
+};
+
+export default puzzle;

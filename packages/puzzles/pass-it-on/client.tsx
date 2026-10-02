@@ -1,81 +1,166 @@
 import type { ClipDelivery, PuzzleClientProps } from '@split-signal/shared';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { playClip, type Playback } from '../lib/audio';
-import { GlyphSvg } from '../lib/GlyphSvg';
 import { RecordButton } from '../lib/RecordButton';
 import styles from './client.module.css';
-import type {
-  Action,
-  BuilderView,
-  KeyholderView,
-  Part,
-  ReaderView,
-  RevealView,
-  Step,
-  Tool,
-  ToolsmithView,
-  View,
-} from './types';
+import type { Action, PickerView, RevealView, View } from './types';
 
 type Props = PuzzleClientProps<View, Action>;
+type NameOf = (id: string | undefined) => string;
 
-const ROLE_NAMES = {
-  builder: 'Builder',
-  reader: 'Reader',
-  keyholder: 'Keyholder',
-  toolsmith: 'Toolsmith',
-};
-
-export default function PassItOn(props: Props) {
-  const { view } = props;
+export default function PassItOn({ view, send, clips, team, me }: Props) {
+  const nameOf: NameOf = (id) =>
+    id === me.id ? 'You' : (team.players.find((p) => p.id === id)?.name ?? 'Someone');
+  const phrase = view.role === 'reveal' ? 0 : view.phraseNumber;
+  const incoming = useClipsSince(phrase, clips?.incoming ?? []);
   if (view.role === 'reveal') return <Reveal view={view} />;
+
+  const at = view.chain.indexOf(me.id);
+  const prev = view.chain[at - 1];
+  const next = view.chain[at + 1];
+  const picker = view.chain.at(-1);
+  const record = clips && (
+    <RecordButton
+      recording={clips.recording}
+      maxSeconds={5}
+      onRecord={() => void clips.record()}
+      onStop={clips.stop}
+    />
+  );
+
   return (
     <div className={styles.root}>
-      <Ring {...props} />
-      {view.role === 'builder' && <Builder view={view} send={props.send} />}
-      {view.role === 'reader' && <Reader view={view} />}
-      {view.role === 'keyholder' && <Keyholder view={view} />}
-      {view.role === 'toolsmith' && <Toolsmith view={view} />}
+      <p className={styles.score}>
+        Phrase {view.phraseNumber} · {view.right} right · {view.misses} wrong ·{' '}
+        <strong>
+          {view.points} {Math.abs(view.points) === 1 ? 'point' : 'points'}
+        </strong>
+      </p>
+      {view.last && (
+        <p key={view.phraseNumber} className={styles.flash} role="status">
+          ✓ Got it: “{view.last.phrase}”{view.last.wrong > 0 && ` (after ${view.last.wrong} wrong)`}
+          . The line moves along.
+        </p>
+      )}
+      <Line chain={view.chain} me={me.id} nameOf={nameOf} />
+
+      {view.role === 'source' && (
+        <section className={styles.panel}>
+          <span className={styles.label}>Your phrase</span>
+          <p className={styles.phrase}>“{view.phrase}”</p>
+          <p className={styles.note}>
+            Hold the button and say it for <strong>{nameOf(next)}</strong>. It reaches them chopped
+            into pieces and shuffled, so speak slowly and clearly. You can send it again.
+          </p>
+          {record}
+          {view.wrongNow > 0 && (
+            <p className={styles.warn}>
+              {nameOf(picker)} has guessed wrong {view.wrongNow}{' '}
+              {view.wrongNow === 1 ? 'time' : 'times'}. Send it again?
+            </p>
+          )}
+        </section>
+      )}
+
+      {view.role === 'relay' && (
+        <section className={styles.panel}>
+          <p className={styles.note}>
+            Listen to <strong>{nameOf(prev)}</strong> (it arrives scrambled), work out the phrase,
+            then record it for <strong>{nameOf(next)}</strong>.
+          </p>
+          <Incoming clips={incoming} nameOf={nameOf} />
+          {record}
+          {view.wrongNow > 0 && (
+            <p className={styles.warn}>
+              {nameOf(picker)} has guessed wrong {view.wrongNow}{' '}
+              {view.wrongNow === 1 ? 'time' : 'times'}.
+            </p>
+          )}
+        </section>
+      )}
+
+      {view.role === 'picker' && (
+        <Picker view={view} send={send} prev={nameOf(prev)}>
+          <Incoming clips={incoming} nameOf={nameOf} />
+        </Picker>
+      )}
     </div>
   );
 }
 
-/** Who you hear from and speak to, the record button, and the clips you've been sent. */
-function Ring({ view, clips, comms, team }: Props) {
-  const nameOf = (id: string | undefined) =>
-    team.players.find((p) => p.id === id)?.name ?? 'someone';
-  const role = view.role === 'reveal' ? null : ROLE_NAMES[view.role];
+/** Clips received since the current phrase started; older ones belong to earlier phrases. */
+function useClipsSince(phrase: number, clips: ClipDelivery[]): ClipDelivery[] {
+  const [since, setSince] = useState({ phrase, afterId: 0 });
+  if (since.phrase !== phrase) setSince({ phrase, afterId: clips.at(-1)?.id ?? 0 });
+  return clips.filter((c) => c.id > since.afterId);
+}
+
+/** The line of players, first to last, with you marked. */
+function Line({ chain, me, nameOf }: { chain: string[]; me: string; nameOf: NameOf }) {
   return (
-    <section className={styles.ring}>
-      <p className={styles.roleLine}>
-        You are the <strong>{role}</strong>.{' '}
-        {comms.ring && (
-          <>
-            You hear from <strong>{nameOf(comms.ring.prev)}</strong>, you speak to{' '}
-            <strong>{nameOf(comms.ring.next)}</strong>.
-          </>
-        )}
-      </p>
-      {clips && (
-        <>
-          <RecordButton
-            recording={clips.recording}
-            maxSeconds={5}
-            onRecord={() => void clips.record()}
-            onStop={clips.stop}
-          />
-          <Incoming clips={clips.incoming} nameOf={nameOf} />
-        </>
-      )}
+    <ol className={styles.line} aria-label="The line">
+      {chain.map((id, i) => [
+        i > 0 && (
+          <li key={`to-${id}`} className={styles.arrow} aria-hidden="true">
+            →
+          </li>
+        ),
+        <li key={id} className={`${styles.player} ${id === me ? styles.me : ''}`}>
+          <span className={styles.who}>{nameOf(id)}</span>
+          <small>
+            {i === 0 ? 'sees the phrase' : i === chain.length - 1 ? 'picks' : 'passes it on'}
+          </small>
+        </li>,
+      ])}
+    </ol>
+  );
+}
+
+function Picker({
+  view,
+  send,
+  prev,
+  children,
+}: {
+  view: PickerView;
+  send: Props['send'];
+  prev: string;
+  children: ReactNode;
+}) {
+  return (
+    <section className={styles.panel}>
       <p className={styles.note}>
-        Every clip arrives chopped up and scrambled, and nobody can answer the person who told them.
+        Listen to <strong>{prev}</strong> (it arrives scrambled), then pick the phrase:{' '}
+        <strong>+1</strong> if you&apos;re right, <strong>-1</strong> for each wrong guess.
       </p>
+      {children}
+      <ol className={styles.options}>
+        {view.options.map((option, i) => {
+          const wrong = view.wrong.includes(i);
+          return (
+            <li key={option}>
+              <button
+                className={`${styles.option} ${wrong ? styles.wrong : ''}`}
+                disabled={wrong}
+                onClick={() => send({ type: 'pick', option: i })}
+              >
+                {option}
+              </button>
+            </li>
+          );
+        })}
+      </ol>
+      {view.wrongNow > 0 && (
+        <p className={styles.warn} role="status">
+          Wrong{view.wrongNow > 1 ? ` ${view.wrongNow} times` : ''}: -{view.wrongNow}.
+        </p>
+      )}
     </section>
   );
 }
 
 /** Plays each new clip as it arrives, and lets you hear recent ones again. */
-function Incoming({ clips, nameOf }: { clips: ClipDelivery[]; nameOf: (id: string) => string }) {
+function Incoming({ clips, nameOf }: { clips: ClipDelivery[]; nameOf: NameOf }) {
   const heard = useRef(clips.at(-1)?.id ?? 0);
   const current = useRef<Playback | null>(null);
   const [playing, setPlaying] = useState<number | null>(null);
@@ -103,7 +188,7 @@ function Incoming({ clips, nameOf }: { clips: ClipDelivery[]; nameOf: (id: strin
 
   useEffect(() => () => current.current?.stop(), []);
 
-  if (clips.length === 0) return <p className={styles.note}>No clips yet.</p>;
+  if (clips.length === 0) return <p className={styles.waiting}>Waiting for a clip…</p>;
   return (
     <ol className={styles.clips} reversed>
       {[...clips]
@@ -117,7 +202,7 @@ function Incoming({ clips, nameOf }: { clips: ClipDelivery[]; nameOf: (id: strin
               onClick={() => void play(clip).catch(() => {})}
               disabled={playing === clip.id}
             >
-              {playing === clip.id ? 'Playing…' : '▶ Again'}
+              {playing === clip.id ? 'Playing…' : '▶ Play again'}
             </button>
           </li>
         ))}
@@ -125,229 +210,27 @@ function Incoming({ clips, nameOf }: { clips: ClipDelivery[]; nameOf: (id: strin
   );
 }
 
-const partOf = (parts: Part[], id: string) => parts.find((p) => p.id === id);
-const toolOf = (tools: Tool[], id: string | null) => tools.find((t) => t.id === id);
-
-function Builder({ view, send }: { view: BuilderView; send: Props['send'] }) {
-  const [picked, setPicked] = useState<string | null>(null);
-  const [confirming, setConfirming] = useState(false);
-  const used = new Set(view.assembly.map((s) => s.part));
-  const full = view.assembly.length >= view.steps;
-  const locked = view.finished;
-
-  return (
-    <section className={styles.panel}>
-      <h4>Your bench</h4>
-      <div className={styles.slots}>
-        {Array.from({ length: view.slots }, (_, i) => i + 1).map((slot) => (
-          <button
-            key={slot}
-            className={`${styles.slot} ${picked ? styles.slotReady : ''}`}
-            disabled={locked || !picked || full}
-            onClick={() => {
-              if (!picked) return;
-              send({ type: 'attach', partId: picked, slot });
-              setPicked(null);
-            }}
-          >
-            <span className={styles.slotLabel}>Slot {slot}</span>
-            {view.assembly
-              .filter((s) => s.slot === slot)
-              .map((s) => (
-                <span key={s.part} className={styles.slotPart}>
-                  {partOf(view.parts, s.part)?.icon}
-                  {s.tool && <small>{toolOf(view.tools, s.tool)?.icon}</small>}
-                </span>
-              ))}
-          </button>
-        ))}
-      </div>
-      <p className={styles.note}>
-        {picked
-          ? `Now tap a slot for the ${partOf(view.parts, picked)?.name.toLowerCase()}.`
-          : full
-            ? 'All six steps are on. Finish when you think it’s right.'
-            : 'Pick a part, then a slot. Tools finish off the last part you attached.'}
-      </p>
-      <div className={styles.tray}>
-        {view.parts.map((part) => (
-          <button
-            key={part.id}
-            className={`${styles.part} ${picked === part.id ? styles.picked : ''}`}
-            disabled={locked || full || used.has(part.id)}
-            onClick={() => setPicked(picked === part.id ? null : part.id)}
-          >
-            <span className={styles.icon}>{part.icon}</span>
-            {part.name}
-          </button>
-        ))}
-      </div>
-      <div className={styles.tools}>
-        {view.tools.map((tool) => (
-          <button
-            key={tool.id}
-            className="secondary"
-            disabled={locked || view.assembly.length === 0}
-            onClick={() => send({ type: 'useTool', toolId: tool.id })}
-          >
-            {tool.icon} {tool.name}
-          </button>
-        ))}
-      </div>
-      <ol className={styles.steps}>
-        {view.assembly.map((step, i) => (
-          <li key={i}>
-            <StepText step={step} parts={view.parts} tools={view.tools} />
-          </li>
-        ))}
-      </ol>
-      <div className={styles.actions}>
-        <button
-          className="secondary"
-          disabled={locked || view.assembly.length === 0}
-          onClick={() => send({ type: 'undo' })}
-        >
-          Undo last step
-        </button>
-        {confirming ? (
-          <>
-            <button
-              onClick={() => {
-                setConfirming(false);
-                send({ type: 'finish' });
-              }}
-            >
-              Yes, finish
-            </button>
-            <button className="link" onClick={() => setConfirming(false)}>
-              Keep building
-            </button>
-          </>
-        ) : (
-          <button disabled={locked || !full} onClick={() => setConfirming(true)}>
-            {locked ? 'Finished' : 'Finish'}
-          </button>
-        )}
-      </div>
-      {confirming && (
-        <p className={styles.note}>
-          You won&apos;t know what&apos;s wrong: each wrong step adds 15s.
-        </p>
-      )}
-    </section>
-  );
-}
-
-function StepText({ step, parts, tools }: { step: Step; parts: Part[]; tools: Tool[] }) {
-  const part = partOf(parts, step.part);
-  const tool = toolOf(tools, step.tool);
-  return (
-    <>
-      {part?.icon} {part?.name} → slot {step.slot}
-      {tool && ` · ${tool.icon} ${tool.name}`}
-    </>
-  );
-}
-
-function Reader({ view }: { view: ReaderView }) {
-  const glyph = (id: string) => view.glyphs.find((g) => g.id === id);
-  return (
-    <section className={styles.panel}>
-      <h4>The instructions</h4>
-      <p className={styles.note}>Only you have these. The Keyholder knows what the glyphs mean.</p>
-      <ol className={styles.glyphSteps}>
-        {view.steps.map((step, i) => (
-          <li key={i}>
-            <span className={styles.glyph}>
-              <GlyphSvg glyph={glyph(step.glyph)} size={40} />
-            </span>
-            <span>into slot {step.slot}</span>
-            {step.toolGlyph !== undefined &&
-              (step.toolGlyph ? (
-                <span className={styles.withTool}>
-                  then <GlyphSvg glyph={glyph(step.toolGlyph)} size={30} />
-                </span>
-              ) : (
-                <span className={styles.muted}>no tool</span>
-              ))}
-          </li>
-        ))}
-      </ol>
-    </section>
-  );
-}
-
-function Keyholder({ view }: { view: KeyholderView }) {
-  const glyph = (id: string) => view.glyphs.find((g) => g.id === id);
-  return (
-    <section className={styles.panel}>
-      <h4>The key</h4>
-      <p className={styles.note}>What each glyph means. You never see the instructions.</p>
-      <div className={styles.key}>
-        {view.parts.map(({ glyph: id, part }) => (
-          <div key={id} className={styles.keyCell}>
-            <GlyphSvg glyph={glyph(id)} size={36} />
-            <span>
-              {part.icon} {part.name}
-            </span>
-          </div>
-        ))}
-        {view.tools?.map(({ glyph: id, tool }) => (
-          <div key={id} className={`${styles.keyCell} ${styles.toolCell}`}>
-            <GlyphSvg glyph={glyph(id)} size={36} />
-            <span>
-              {tool.icon} {tool.name}
-            </span>
-          </div>
-        ))}
-      </div>
-    </section>
-  );
-}
-
-function Toolsmith({ view }: { view: ToolsmithView }) {
-  return (
-    <section className={styles.panel}>
-      <h4>The tools</h4>
-      <p className={styles.note}>Which tool finishes each step, if any.</p>
-      <ol className={styles.steps}>
-        {view.tools.map(({ step, tool }) => (
-          <li key={step}>
-            Step {step}:{' '}
-            {tool ? `${tool.icon} ${tool.name}` : <span className={styles.muted}>no tool</span>}
-          </li>
-        ))}
-      </ol>
-    </section>
-  );
-}
-
 function Reveal({ view }: { view: RevealView }) {
   return (
     <div className={styles.root}>
-      <p className={styles.roleLine}>
-        {view.wrong === 0
-          ? 'Every step right!'
-          : `${view.wrong} wrong ${view.wrong === 1 ? 'step' : 'steps'} (+${(view.wrong * view.penaltyMs) / 1000}s)`}
+      <p className={styles.score}>
+        {view.done.length} right · {view.misses} wrong ·{' '}
+        <strong>
+          {view.points} {Math.abs(view.points) === 1 ? 'point' : 'points'}
+        </strong>
       </p>
-      <ol className={styles.revealSteps}>
-        {view.steps.map(({ target, built, right }, i) => (
-          <li key={i} className={right ? styles.right : styles.wrong}>
-            <span>
-              {right ? '✓' : '✗'} <StepText step={target} parts={view.parts} tools={view.tools} />
-            </span>
-            {!right && (
-              <small>
-                built:{' '}
-                {built ? (
-                  <StepText step={built} parts={view.parts} tools={view.tools} />
-                ) : (
-                  'nothing'
-                )}
-              </small>
-            )}
+      <ol className={styles.options}>
+        {view.done.map((result) => (
+          <li key={result.phrase} className={`${styles.option} ${styles.answer}`}>
+            ✓ {result.phrase}
+            {result.wrong > 0 && <small> after {result.wrong} wrong</small>}
           </li>
         ))}
+        {view.unfinished && (
+          <li className={`${styles.option} ${styles.unfinished}`}>
+            {view.unfinished} (still going when time ran out)
+          </li>
+        )}
       </ol>
     </div>
   );

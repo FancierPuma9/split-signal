@@ -1,84 +1,74 @@
-import type { Glyph } from '../lib/glyphs';
+export type Role = 'source' | 'relay' | 'picker';
 
-export type Role = 'builder' | 'reader' | 'keyholder' | 'toolsmith';
-
-export interface Part {
-  id: string;
-  name: string;
-  icon: string;
-}
-
-export interface Tool {
-  id: string;
-  name: string;
-  icon: string;
-}
-
-/** Attach a part to a slot, maybe finished off with a tool. */
-export interface Step {
-  part: string;
-  slot: number;
-  tool: string | null;
-}
-
-export interface State {
-  roles: Record<string, Role>;
-  glyphs: Glyph[];
-  /** Part id -> glyph id: the Keyholder's key. */
-  partGlyph: Record<string, string>;
-  /** Tool id -> glyph id (three players: tools are written in glyphs too). */
-  toolGlyph: Record<string, string>;
-  /** Whether a Toolsmith holds the tools (four players). */
-  toolsmith: boolean;
-  target: Step[];
-  assembly: Step[];
-  finishedAt: number | null;
-  /** Wrong steps when the Builder finished, each costing PENALTY_MS. */
+/** How one phrase went, for everyone to see. */
+export interface PhraseResult {
+  phrase: string;
+  /** Wrong guesses before the right one. */
   wrong: number;
 }
 
-export type Action =
-  | { type: 'attach'; partId: string; slot: number }
-  | { type: 'useTool'; toolId: string }
-  | { type: 'undo' }
-  | { type: 'finish' };
-
-export interface BuilderView {
-  role: 'builder';
-  parts: Part[];
-  tools: Tool[];
-  slots: number;
-  steps: number;
-  assembly: Step[];
-  finished: boolean;
+export interface State {
+  /** Player ids in seat order; the line is this, rotated. */
+  seats: string[];
+  /** Where the line started this round (the round number). */
+  start: number;
+  /** Player ids in passing order for the current phrase: the first sees it, the last picks. */
+  chain: string[];
+  /**
+   * Every phrase this round could reach, in order, dealt at the start so every team gets the same
+   * ones: the look-alikes as the Picker sees them, and which one the first player is given.
+   */
+  deck: Array<{ options: string[]; answer: number }>;
+  /** Phrases got right so far; the current one is deck[done.length]. */
+  done: PhraseResult[];
+  /** Options the Picker has got wrong on the current phrase. */
+  wrong: number[];
+  /** Wrong guesses this round, on any phrase (each costs a point). */
+  misses: number;
+  /** Round time of the last right pick, for ties. */
+  lastRightAt: number | null;
 }
 
-export interface ReaderView {
-  role: 'reader';
-  glyphs: Glyph[];
-  /** The instructions: part glyph, slot, and (three players) the tool's glyph. */
-  steps: Array<{ glyph: string; slot: number; toolGlyph?: string | null }>;
+export type Action = { type: 'pick'; option: number };
+
+/** What everyone sees about the line and how it's going. */
+interface Common {
+  /** Player ids in passing order for the current phrase. */
+  chain: string[];
+  /** 1-based number of the current phrase. */
+  phraseNumber: number;
+  right: number;
+  misses: number;
+  /** right - misses. */
+  points: number;
+  /** Wrong guesses on the current phrase so far. */
+  wrongNow: number;
+  /** The phrase just got right, if any. */
+  last: PhraseResult | null;
 }
 
-export interface KeyholderView {
-  role: 'keyholder';
-  glyphs: Glyph[];
-  parts: Array<{ glyph: string; part: Part }>;
-  tools?: Array<{ glyph: string; tool: Tool }>;
+export interface SourceView extends Common {
+  role: 'source';
+  phrase: string;
 }
 
-export interface ToolsmithView {
-  role: 'toolsmith';
-  tools: Array<{ step: number; tool: Tool | null }>;
+export interface RelayView extends Common {
+  role: 'relay';
+}
+
+export interface PickerView extends Common {
+  role: 'picker';
+  options: string[];
+  wrong: number[];
 }
 
 export interface RevealView {
   role: 'reveal';
-  steps: Array<{ target: Step; built: Step | null; right: boolean }>;
-  wrong: number;
-  penaltyMs: number;
-  parts: Part[];
-  tools: Tool[];
+  done: PhraseResult[];
+  /** The phrase still in play when time ran out. */
+  unfinished: string;
+  misses: number;
+  points: number;
 }
 
-export type View = BuilderView | ReaderView | KeyholderView | ToolsmithView | RevealView;
+export type View = SourceView | RelayView | PickerView | RevealView;

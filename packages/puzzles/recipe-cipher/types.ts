@@ -4,6 +4,9 @@ export type Heat = 'off' | 'low' | 'med' | 'high';
 
 export const HEATS: readonly Heat[] = ['off', 'low', 'med', 'high'];
 
+/** Knife time per item, so nobody can prep every combination. */
+export const PREP_MS = 1500;
+
 export type { Glyph };
 
 export interface Item {
@@ -18,13 +21,17 @@ export type CookStep =
   | { kind: 'stir' }
   | { kind: 'plate' };
 
-/** What the cook just did, so their screen (and the team's) can say so. */
-export interface StepResult {
-  /** Goes up with every stove action, so the same message can show twice. */
+/** Something that just happened in the kitchen, so every screen can show it. */
+export interface LogEntry {
+  /** Goes up with every entry, so the same message can show twice. */
   id: number;
+  station: 'prep' | 'stove';
+  kind: CookStep['kind'] | 'prep' | 'discard';
   text: string;
-  /** Whether it was the right next step. */
+  /** Stove actions: whether it was the right next step. Prep and discards are always ok. */
   ok: boolean;
+  /** The item prepped, added or thrown away. */
+  item?: Item;
 }
 
 export interface Roles {
@@ -52,7 +59,8 @@ export interface State {
   /** Smoke from a wrong step: the stove is unusable until then. */
   stoveLockedUntil: number;
   mistakes: number;
-  lastStep: StepResult | null;
+  /** The latest kitchen actions, oldest first (the last LOG_LIMIT). */
+  log: LogEntry[];
   roles: Roles;
   solved: boolean;
 }
@@ -83,8 +91,8 @@ export interface View {
   progress: number;
   totalSteps: number;
   mistakes: number;
-  /** The cook's latest stove action, for everyone. */
-  lastStep: StepResult | null;
+  /** The latest kitchen actions, oldest first, for everyone. */
+  log: LogEntry[];
   roles: Array<'glyphs' | 'key' | 'prep' | 'cook'>;
   solved: boolean;
 }

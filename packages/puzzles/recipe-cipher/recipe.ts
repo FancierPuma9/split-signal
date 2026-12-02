@@ -13,6 +13,21 @@ export const INGREDIENTS: Record<string, string[]> = {
   herbs: ['chop', 'tear'],
 };
 
+const PREPPED: Record<string, string> = {
+  dice: 'diced',
+  slice: 'sliced',
+  chop: 'chopped',
+  grate: 'grated',
+  crush: 'crushed',
+  crack: 'cracked',
+  whisk: 'whisked',
+  tear: 'torn',
+};
+
+/** "diced onion": how a prepped item reads on the tray, in the pan and in the log. */
+export const preppedName = (item: { ingredient: string; method: string }) =>
+  `${PREPPED[item.method] ?? item.method} ${item.ingredient}`;
+
 export const RECIPE_INGREDIENTS = 3;
 export const PANTRY_SIZE = 6;
 

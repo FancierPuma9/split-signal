@@ -2,8 +2,8 @@ import { createRng } from '@split-signal/shared';
 import { describe, expect, it } from 'vitest';
 import { startPuzzle, type HiddenInfo, type PuzzleDriver } from '../harness';
 import { generateGlyphs } from './glyphs';
-import { INGREDIENTS, generateRecipe } from './recipe';
-import puzzle, { PREP_MS, SMOKE_MS, TRAY_LIMIT } from './server';
+import { INGREDIENTS, generateRecipe, preppedName } from './recipe';
+import puzzle, { LOG_LIMIT, PREP_MS, SMOKE_MS, TRAY_LIMIT } from './server';
 import type { Action, State, View } from './types';
 
 type Game = PuzzleDriver<State, View, Action>;
@@ -125,7 +125,9 @@ describe('recipe cipher', () => {
     expect(game.state.progress).toBe(0);
     // Everyone hears about it, not just the cook.
     for (const seat of [0, 1]) {
-      expect(game.view(seat).lastStep).toMatchObject({ id: 1, ok: false, text: /Stirred/ });
+      expect(game.view(seat).log).toEqual([
+        expect.objectContaining({ id: 1, station: 'stove', kind: 'stir', ok: false }),
+      ]);
     }
     expect(game.act(cook, { type: 'stir' })).toMatchObject({
       ok: false,
@@ -134,7 +136,46 @@ describe('recipe cipher', () => {
     game.advance(SMOKE_MS);
     if (first.kind === 'heat') game.act(cook, { type: 'heat', level: first.level });
     expect(game.state.progress).toBe(1);
-    expect(game.state.lastStep).toMatchObject({ id: 2, ok: true, text: /Heat turned to/ });
+    expect(game.state.log.at(-1)).toMatchObject({ id: 2, kind: 'heat', ok: true });
+    expect(game.state.log.at(-1)?.text).toMatch(/Heat turned to/);
+  });
+
+  it('logs every kitchen action for the whole team, newest last', () => {
+    const game = startPuzzle(puzzle, { players: 3 });
+    const seats = jobs(game);
+    cook(game);
+    const log = game.view(seats.glyphs).log;
+    expect(log).toEqual(game.view(seats.cook).log);
+    expect(log.map((e) => e.id)).toEqual(log.map((_, i) => log[0]!.id + i));
+    // Three preps and eight cooking steps, all good; the log keeps the latest LOG_LIMIT.
+    expect(log).toHaveLength(Math.min(11, LOG_LIMIT));
+    expect(log.every((e) => e.ok)).toBe(true);
+    expect(log.at(-1)).toMatchObject({ station: 'stove', kind: 'plate', text: 'Plated!' });
+    const added = game.state.steps.find((s) => s.kind === 'add')!;
+    if (added.kind !== 'add') throw new Error('expected an add step');
+    const name = preppedName(added);
+    expect(log.map((e) => e.text)).toContain(`Added the ${name}`);
+    expect(log).toContainEqual(
+      expect.objectContaining({
+        station: 'prep',
+        kind: 'prep',
+        text: expect.stringMatching(new RegExp(`^${name} is on the tray$`, 'i')),
+      }),
+    );
+  });
+
+  it('logs throwing things away, by whoever did it', () => {
+    const game = startPuzzle(puzzle, { players: 2 });
+    const { prep, cook } = jobs(game);
+    const ingredient = game.state.pantry[0]!;
+    const method = INGREDIENTS[ingredient]![0]!;
+    game.act(prep, { type: 'prep', ingredient, method });
+    game.act(cook, { type: 'discard', itemId: game.state.tray[0]!.id });
+    expect(game.state.log.map((e) => [e.station, e.kind])).toEqual([
+      ['prep', 'prep'],
+      ['stove', 'discard'],
+    ]);
+    expect(game.state.log[1]!.text).toBe(`Threw away the ${preppedName({ ingredient, method })}`);
   });
 
   it('burns a wrongly prepped ingredient', () => {

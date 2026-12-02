@@ -1,16 +1,34 @@
 import type { PuzzleServerModule } from '@split-signal/shared';
 import { generateGlyphs } from './glyphs';
 import { manifest } from './manifest';
-import { INGREDIENTS, generateRecipe } from './recipe';
-import { HEATS, type Action, type Roles, type State, type View } from './types';
+import { INGREDIENTS, generateRecipe, preppedName } from './recipe';
+import {
+  HEATS,
+  PREP_MS,
+  type Action,
+  type LogEntry,
+  type Roles,
+  type State,
+  type View,
+} from './types';
 
-/** Knife time per item, so nobody can prep every combination. */
-export const PREP_MS = 1500;
 /** A wrong step fills the kitchen with smoke: the stove is unusable for this long. */
 export const SMOKE_MS = 5000;
 export const TRAY_LIMIT = 4;
+export { PREP_MS };
+/** How many recent kitchen actions everyone can see. */
+export const LOG_LIMIT = 12;
+
+/** Adds an entry to the kitchen log, keeping the latest LOG_LIMIT. */
+function logged(state: State, { item, ...entry }: Omit<LogEntry, 'id'>): LogEntry[] {
+  const id = (state.log.at(-1)?.id ?? 0) + 1;
+  // No `item: undefined` keys: state stays plain JSON.
+  return [...state.log, { id, ...entry, ...(item && { item }) }].slice(-LOG_LIMIT);
+}
 
 const LETTERS = [...'abcdefghijklmnopqrstuvwxyz'];
+
+const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
 function rolesFor(ids: string[]): Roles {
   const [a = '', b = '', c] = ids;
@@ -47,7 +65,7 @@ const puzzle: PuzzleServerModule<State, View, Action> = {
       prepLockedUntil: 0,
       stoveLockedUntil: 0,
       mistakes: 0,
-      lastStep: null,
+      log: [],
       // Dealt at random, on their own stream so the recipe doesn't depend on them.
       roles: rolesFor(
         rng
@@ -90,7 +108,7 @@ const puzzle: PuzzleServerModule<State, View, Action> = {
       progress: state.progress,
       totalSteps: state.steps.length,
       mistakes: state.mistakes,
-      lastStep: state.lastStep,
+      log: state.log,
       roles: (['glyphs', 'key', 'prep', 'cook'] as const).filter(has),
       solved: state.solved,
     };
@@ -119,14 +137,34 @@ const puzzle: PuzzleServerModule<State, View, Action> = {
           tray: [...state.tray, item],
           nextItem: state.nextItem + 1,
           prepLockedUntil: now + PREP_MS,
+          log: logged(state, {
+            station: 'prep',
+            kind: 'prep',
+            text: `${capitalize(preppedName(item))} is on the tray`,
+            ok: true,
+            item,
+          }),
         },
       };
     }
 
     if (action?.type === 'discard') {
       if (roles.prep !== playerId && roles.cook !== playerId) return { reject: 'Not your tray' };
-      if (!state.tray.some((i) => i.id === action.itemId)) return { reject: 'No such item' };
-      return { state: { ...state, tray: state.tray.filter((i) => i.id !== action.itemId) } };
+      const item = state.tray.find((i) => i.id === action.itemId);
+      if (!item) return { reject: 'No such item' };
+      return {
+        state: {
+          ...state,
+          tray: state.tray.filter((i) => i !== item),
+          log: logged(state, {
+            station: roles.prep === playerId ? 'prep' : 'stove',
+            kind: 'discard',
+            text: `Threw away the ${preppedName(item)}`,
+            ok: true,
+            item,
+          }),
+        },
+      };
     }
 
     if (!['heat', 'add', 'stir', 'plate'].includes(action?.type))
@@ -135,8 +173,9 @@ const puzzle: PuzzleServerModule<State, View, Action> = {
     if (now < state.stoveLockedUntil) return { reject: 'The kitchen is full of smoke! Wait…' };
 
     const expected = state.steps[state.progress];
-    // Every stove action either moves the recipe on or adds a mistake, so their sum is a fresh id.
-    const id = state.progress + state.mistakes + 1;
+    const kind = action.type;
+    // The item being added, if any, goes in the log with the step.
+    const item = action.type === 'add' ? state.tray.find((i) => i.id === action.itemId) : undefined;
     const advance = (text: string, changes: Partial<State> = {}): { state: State } => {
       const progress = state.progress + 1;
       return {
@@ -144,7 +183,7 @@ const puzzle: PuzzleServerModule<State, View, Action> = {
           ...state,
           ...changes,
           progress,
-          lastStep: { id, text, ok: true },
+          log: logged(state, { station: 'stove', kind, text, ok: true, item }),
           solved: progress >= state.steps.length,
         },
       };
@@ -154,7 +193,7 @@ const puzzle: PuzzleServerModule<State, View, Action> = {
         ...state,
         ...changes,
         mistakes: state.mistakes + 1,
-        lastStep: { id, text, ok: false },
+        log: logged(state, { station: 'stove', kind, text, ok: false, item }),
         stoveLockedUntil: now + SMOKE_MS,
       },
     });
@@ -170,14 +209,13 @@ const puzzle: PuzzleServerModule<State, View, Action> = {
             });
       }
       case 'add': {
-        const item = state.tray.find((i) => i.id === action.itemId);
         if (!item) return { reject: 'No such item' };
         const tray = state.tray.filter((i) => i !== item);
         const right =
           expected?.kind === 'add' &&
           expected.ingredient === item.ingredient &&
           expected.method === item.method;
-        const name = `${item.method} ${item.ingredient}`;
+        const name = preppedName(item);
         // A wrong ingredient burns and is gone.
         return right
           ? advance(`Added the ${name}`, { tray, pan: [...state.pan, item] })

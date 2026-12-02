@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { startPuzzle, type HiddenInfo, type PuzzleDriver } from '../harness';
 import { neighbours, tileAt, type Building, type Pos } from './building';
+import { BUDGET_MS } from './manifest';
 import puzzle, { MIN_STEP_MS, progress } from './server';
 import type { Action, Dir, NavigatorView, State, View, WalkerView } from './types';
 
@@ -190,6 +191,60 @@ describe('airtime', () => {
     game.act(1, { type: 'interact' });
     expect(game.score().points).toBeGreaterThanOrEqual(1);
     expect(game.score().points).toBeLessThan(2);
+  });
+
+  it('opens a mic only while its player holds the talk button', () => {
+    const game = startPuzzle(puzzle, { players: 2, hidden });
+    expect(game.commsGate(0).send).toBe(false);
+    expect(game.commsGate(1).send).toBe(false);
+
+    expect(game.act(0, { type: 'talk', on: true })).toMatchObject({ ok: true });
+    expect(game.commsGate(0).send).toBe(true);
+    expect(game.commsGate(1).send).toBe(false);
+    expect(game.view(1).talk.partner.since).not.toBeNull();
+    game.advance(2000);
+    expect(game.act(0, { type: 'talk', on: false })).toMatchObject({ ok: true });
+    expect(game.commsGate(0).send).toBe(false);
+    expect(game.view(0).talk.me).toEqual({ leftMs: BUDGET_MS - 2000, since: null });
+    expect(game.view(1).talk.partner).toEqual({ leftMs: BUDGET_MS - 2000, since: null });
+
+    // The Walker talks from their own 30 seconds, and can still move while talking.
+    expect(game.act(1, { type: 'talk', on: true })).toMatchObject({ ok: true });
+    expect(game.commsGate(1).send).toBe(true);
+    game.advance(MIN_STEP_MS);
+    const [dir] = route(game.state.building, game.state.pos, game.state.building.objectives[0]!);
+    expect(game.act(1, { type: 'move', dir: dir! })).toMatchObject({ ok: true });
+    game.act(1, { type: 'talk', on: false });
+    expect(game.view(1).talk.me.leftMs).toBe(BUDGET_MS - MIN_STEP_MS);
+    expect(game.view(1).talk.partner.leftMs).toBe(BUDGET_MS - 2000);
+  });
+
+  it('closes a mic when its 30 seconds run out, even while the button is held', () => {
+    const game = startPuzzle(puzzle, { players: 2 });
+    game.act(0, { type: 'talk', on: true });
+    game.advance(BUDGET_MS - 1000);
+    expect(game.commsGate(0).send).toBe(true);
+    game.advance(1000);
+    expect(game.commsGate(0).send).toBe(false);
+    expect(game.view(0).talk.me).toEqual({ leftMs: 0, since: null });
+    expect(game.act(0, { type: 'talk', on: true })).toMatchObject({
+      ok: false,
+      reason: "You're out of airtime",
+    });
+    // Letting go of the button afterwards is fine.
+    expect(game.act(0, { type: 'talk', on: false })).toMatchObject({ ok: true });
+    // The partner still has all of theirs.
+    expect(game.act(1, { type: 'talk', on: true })).toMatchObject({ ok: true });
+    expect(game.commsGate(1).send).toBe(true);
+  });
+
+  it('only lets the Walker move', () => {
+    const game = startPuzzle(puzzle, { players: 2 });
+    game.advance(MIN_STEP_MS);
+    expect(game.act(0, { type: 'move', dir: 'n' })).toMatchObject({
+      ok: false,
+      reason: 'Only the Walker can move',
+    });
   });
 
   it('swaps roles on alternate rounds', () => {

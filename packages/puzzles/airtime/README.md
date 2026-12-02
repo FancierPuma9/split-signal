@@ -5,8 +5,11 @@ map and an ordered list of objectives in it. The Walker is inside and can see on
 them: enough to tell they're at a junction, not enough to see where any branch goes. They can
 talk, but each of them has thirty seconds of push-to-talk for the whole round.
 
-- **Comms:** `{ type: 'budget-clips', maxSeconds: 5, budgetSeconds: 30 }`, both players budgeted.
-  The shell's clip bar shows both budgets draining; a clip longer than what's left is cut to fit.
+- **Comms:** live push-to-talk, `{ type: 'voice-gated', scope: 'team', debounceMs: 0 }`. Holding
+  the talk button (or T) sends `{ type: 'talk', on: true }`, letting go sends `on: false`, and
+  `commsState()` opens a player's mic only in between. `tick()` shuts it the moment their 30
+  seconds are used up. Both players see their own airtime and their partner's draining. (It was
+  recorded clips with a 30-second budget until playtesters found clip games too messy.)
 - **Win:** `race`: every objective in order, then back to the exit (the entrance tile). If nobody
   makes it out, the most progress wins: a point per objective, plus the fraction of the way to
   the next stop covered (by walking distance).

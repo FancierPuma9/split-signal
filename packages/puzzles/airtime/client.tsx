@@ -1,8 +1,11 @@
 import type { PuzzleClientProps } from '@split-signal/shared';
-import { useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useHoldRepeat } from '../lib/useHoldRepeat';
 import styles from './client.module.css';
-import type { Action, Dir, NavigatorView, WalkerView, View } from './types';
+import { BUDGET_MS } from './manifest';
+import type { Action, Dir, NavigatorView, TalkView, WalkerView, View } from './types';
+
+type Timer = PuzzleClientProps<View, Action>['timer'];
 
 const TILE = 20;
 const FLOOR_NAMES = ['Ground floor', 'First floor', 'Second floor'];
@@ -18,17 +21,163 @@ const FILL: Record<string, string> = {
   E: '#2e7d4f',
 };
 
-export default function Airtime({ view, send }: PuzzleClientProps<View, Action>) {
-  return view.role === 'navigator' ? <Navigator view={view} /> : <Walker view={view} send={send} />;
+export default function Airtime({ view, send, timer }: PuzzleClientProps<View, Action>) {
+  return view.role === 'navigator' ? (
+    <Navigator view={view} send={send} timer={timer} />
+  ) : (
+    <Walker view={view} send={send} timer={timer} />
+  );
 }
 
-function Navigator({ view }: { view: NavigatorView }) {
+/** Airtime left right now: counts down locally while the mic is open. Display only. */
+function leftNow(talk: TalkView, timer: Timer): number {
+  if (talk.since === null) return talk.leftMs;
+  const elapsed = timer.totalMs - timer.remainingMs;
+  return Math.max(0, talk.leftMs - Math.max(0, elapsed - talk.since));
+}
+
+const seconds = (ms: number) => Math.ceil(ms / 1000);
+
+/**
+ * Push-to-talk: hold the button (or T on a keyboard) to open your mic. The server opens and closes
+ * it, and shuts it when your 30 seconds are gone.
+ */
+function TalkBar({
+  talk,
+  partner,
+  send,
+  timer,
+}: {
+  talk: { me: TalkView; partner: TalkView };
+  partner: string;
+  send: (action: Action) => void;
+  timer: Timer;
+}) {
+  const [holding, setHolding] = useState(false);
+  const held = useRef(false);
+  const sendRef = useRef(send);
+  useEffect(() => {
+    sendRef.current = send;
+  });
+  const press = useCallback(() => {
+    if (held.current) return;
+    held.current = true;
+    setHolding(true);
+    sendRef.current({ type: 'talk', on: true });
+  }, []);
+  const release = useCallback(() => {
+    if (!held.current) return;
+    held.current = false;
+    setHolding(false);
+    sendRef.current({ type: 'talk', on: false });
+  }, []);
+
+  // T to talk on a keyboard. Letting go anywhere, or leaving the tab, closes the mic.
+  useEffect(() => {
+    const isT = (e: KeyboardEvent) =>
+      (e.key === 't' || e.key === 'T') &&
+      !(e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement);
+    const down = (e: KeyboardEvent) => {
+      if (!isT(e)) return;
+      e.preventDefault();
+      if (!e.repeat) press();
+    };
+    const up = (e: KeyboardEvent) => {
+      if (isT(e)) release();
+    };
+    window.addEventListener('keydown', down);
+    window.addEventListener('keyup', up);
+    window.addEventListener('blur', release);
+    return () => {
+      window.removeEventListener('keydown', down);
+      window.removeEventListener('keyup', up);
+      window.removeEventListener('blur', release);
+      release();
+    };
+  }, [press, release]);
+
+  const mine = leftNow(talk.me, timer);
+  const theirs = leftNow(talk.partner, timer);
+  const live = talk.me.since !== null;
+  const out = mine <= 0 && !live;
+  const partnerLive = talk.partner.since !== null;
+
+  return (
+    <div className={styles.talk}>
+      <button
+        className={`${styles.talkButton} ${live ? styles.talkLive : ''}`}
+        disabled={out}
+        aria-pressed={live || holding}
+        onPointerDown={(e) => {
+          if (e.button !== 0) return;
+          try {
+            // Keeps the release coming here even if the finger slides off the button.
+            e.currentTarget.setPointerCapture(e.pointerId);
+          } catch {
+            // Synthetic events have no active pointer; the hold still works without capture.
+          }
+          press();
+        }}
+        onPointerUp={release}
+        onPointerCancel={release}
+        onLostPointerCapture={release}
+        onContextMenu={(e) => e.preventDefault()}
+      >
+        {out
+          ? '🤐 Out of airtime'
+          : live
+            ? `🎙 Talking… ${seconds(mine)}s left`
+            : holding
+              ? '🎙 Opening your mic…'
+              : `🎙 Hold to talk · ${seconds(mine)}s`}
+      </button>
+      <div className={styles.meters}>
+        <Meter label="You" ms={mine} live={live} />
+        <Meter label={partner} ms={theirs} live={partnerLive} />
+      </div>
+      <p className={styles.talkHint}>
+        {partnerLive
+          ? `${partner} is talking`
+          : out
+            ? theirs > 0
+              ? `You're out of talk. ${partner} can still talk.`
+              : 'No talk left for either of you.'
+            : 'Hold the button, or T on a keyboard'}
+      </p>
+    </div>
+  );
+}
+
+function Meter({ label, ms, live }: { label: string; ms: number; live: boolean }) {
+  return (
+    <div className={`${styles.meter} ${live ? styles.meterLive : ''}`}>
+      <span>
+        {live ? '🎙 ' : ''}
+        {label}: {seconds(ms)}s
+      </span>
+      <span className={styles.meterTrack} aria-hidden="true">
+        <span style={{ width: `${(ms / BUDGET_MS) * 100}%` }} />
+      </span>
+    </div>
+  );
+}
+
+function Navigator({
+  view,
+  send,
+  timer,
+}: {
+  view: NavigatorView;
+  send: (action: Action) => void;
+  timer: Timer;
+}) {
   return (
     <div className={styles.root}>
       <p className={styles.hint}>
         Guide the Walker to each objective in order, then back to the exit.
         {view.walker ? '' : " You can't see them: ask where they are."}
       </p>
+      <TalkBar talk={view.talk} partner="Walker" send={send} timer={timer} />
       <div className={styles.floors}>
         {view.floors.map((rows, f) => (
           <figure key={f} className={styles.floor}>
@@ -157,7 +306,15 @@ const KEYS: Record<string, 'n' | 's' | 'e' | 'w'> = {
 /** Held keys repeat at this pace. */
 const REPEAT_MS = 150;
 
-function Walker({ view, send }: { view: WalkerView; send: (action: Action) => void }) {
+function Walker({
+  view,
+  send,
+  timer,
+}: {
+  view: WalkerView;
+  send: (action: Action) => void;
+  timer: Timer;
+}) {
   const use = (): Action | null =>
     view.canInteract
       ? { type: 'interact' }
@@ -268,6 +425,7 @@ function Walker({ view, send }: { view: WalkerView; send: (action: Action) => vo
                 : 'Use'}
         </button>
       </div>
+      <TalkBar talk={view.talk} partner="Navigator" send={send} timer={timer} />
       <Objectives items={view.objectives} current={view.current} />
     </div>
   );

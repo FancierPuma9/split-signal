@@ -1,7 +1,7 @@
 import type { PuzzleServerModule } from '@split-signal/shared';
 import { distance, generateBuilding, isWalkable, tileAt, type Pos } from './building';
-import { NAVIGATOR_SEES_WALKER, manifest } from './manifest';
-import type { Action, Dir, State, View } from './types';
+import { BUDGET_MS, NAVIGATOR_SEES_WALKER, manifest } from './manifest';
+import type { Action, Dir, State, Talk, TalkView, View } from './types';
 
 /** How far the Walker can see, in tiles. */
 export const VISION = 1;
@@ -35,6 +35,28 @@ export function progress(state: State): number {
   return Math.round((done + partial) * 100) / 100;
 }
 
+const CLOSED: Talk = { since: null, usedMs: 0 };
+
+/** Talk time used, counting the stretch that's still going. */
+function used(talk: Talk, now: number): number {
+  return Math.min(BUDGET_MS, talk.usedMs + (talk.since === null ? 0 : now - talk.since));
+}
+
+/** Closes a player's mic, banking the time they used. */
+function close(state: State, playerId: string, now: number): State {
+  const talk = state.talk[playerId];
+  if (!talk || talk.since === null) return state;
+  return {
+    ...state,
+    talk: { ...state.talk, [playerId]: { since: null, usedMs: used(talk, now) } },
+  };
+}
+
+function talkView(talk: Talk | undefined): TalkView {
+  const { since, usedMs } = talk ?? CLOSED;
+  return { leftMs: BUDGET_MS - usedMs, since };
+}
+
 function roomAt(state: State, p: Pos): string | null {
   const room = state.building.rooms.find(
     (r) => r.floor === p.floor && p.x >= r.x && p.x < r.x + r.w && p.y >= r.y && p.y < r.y + r.h,
@@ -58,15 +80,19 @@ const puzzle: PuzzleServerModule<State, View, Action> = {
       done: 0,
       lastMoveAt: -MIN_STEP_MS,
       solvedAt: null,
+      talk: { [navigator.id]: CLOSED, [walker.id]: CLOSED },
     };
   },
 
   view(state, playerId) {
     const { building } = state;
     const solved = state.solvedAt !== null;
+    const partner = playerId === state.navigator ? state.walker : state.navigator;
+    const talk = { me: talkView(state.talk[playerId]), partner: talkView(state.talk[partner]) };
     if (playerId === state.navigator) {
       return {
         role: 'navigator',
+        talk,
         floors: building.floors.map((f) => [...f]),
         rooms: building.rooms,
         objectives: building.objectives.map((o, i) => ({
@@ -104,6 +130,7 @@ const puzzle: PuzzleServerModule<State, View, Action> = {
     const target = building.objectives[state.done];
     return {
       role: 'walker',
+      talk,
       floor: pos.floor,
       floors: building.floors.length,
       around,
@@ -118,6 +145,16 @@ const puzzle: PuzzleServerModule<State, View, Action> = {
   },
 
   apply(state, playerId, action, ctx) {
+    if (action?.type === 'talk') {
+      const talk = state.talk[playerId];
+      if (!talk) return { reject: "You're not in this building" };
+      if (action.on !== true) return { state: close(state, playerId, ctx.elapsedMs) };
+      if (talk.since !== null) return { state };
+      if (talk.usedMs >= BUDGET_MS) return { reject: "You're out of airtime" };
+      return {
+        state: { ...state, talk: { ...state.talk, [playerId]: { ...talk, since: ctx.elapsedMs } } },
+      };
+    }
     if (playerId !== state.walker) return { reject: 'Only the Walker can move' };
     if (state.solvedAt !== null) return { reject: 'You made it out' };
     const { building, pos } = state;
@@ -154,6 +191,18 @@ const puzzle: PuzzleServerModule<State, View, Action> = {
       },
     };
   },
+
+  // Closes a mic the moment its 30 seconds run out, even if the button is still held.
+  tick(state, now) {
+    let next = state;
+    for (const [id, talk] of Object.entries(state.talk)) {
+      if (talk.since !== null && used(talk, now) >= BUDGET_MS) next = close(next, id, now);
+    }
+    return next;
+  },
+
+  // A mic is open only while its player holds the talk button.
+  commsState: (state, playerId) => ({ send: (state.talk[playerId]?.since ?? null) !== null }),
 
   isSolved: (state) => state.solvedAt !== null,
 

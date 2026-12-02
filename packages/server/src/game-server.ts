@@ -373,10 +373,16 @@ export class GameServer {
           createRng(seed).fork('puzzles'),
         );
     const names = new Map(room.players.map((p) => [p.id, p.name]));
+    // Each match deals every team's seats in a new random order. Puzzles hand out jobs by seat,
+    // so a match (or a replay) never starts everyone on the same job as last time; puzzles that
+    // rotate jobs by round still rotate from there.
+    const seating = createRng(seed).fork('seats');
     const teams = teamRosters(room).map(({ team, playerIds }) => ({
       id: team.id,
       name: team.name,
-      players: playerIds.map((id, seat) => ({ id, name: names.get(id) ?? '?', seat })),
+      players: seating
+        .shuffle(playerIds)
+        .map((id, seat) => ({ id, name: names.get(id) ?? '?', seat })),
     }));
 
     const startedAt = this.now();

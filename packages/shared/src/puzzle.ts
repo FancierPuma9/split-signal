@@ -81,7 +81,7 @@ export interface InitContext {
   rng: Rng;
   /** The team for per-team puzzles; 'shared' for shared-instance puzzles. */
   teamId: string;
-  /** The players in this instance, in team then seat order. */
+  /** The players in this instance, in team then seat order (seats dealt at random each match). */
   players: readonly PlayerInfo[];
   /** The teams in this instance: one for per-team puzzles, all of them for shared ones. */
   teams: readonly TeamRoster[];

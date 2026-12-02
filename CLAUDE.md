@@ -21,7 +21,9 @@ server/src/comms/controller.ts (one `CommsController` per round); puzzles read i
 Lineups: `LobbySettings.playlist` (puzzle ids, in order, repeats allowed; null = random draw of
 `rounds`). `RoomView.puzzles` is the catalog marked with fits/reason for the picker, and
 `startBlockers` checks every playlist entry fits. `match.playAgain` with a `puzzleId` starts a
-one-off match of that puzzle without touching the playlist.
+one-off match of that puzzle without touching the playlist. Every match (replays too) deals each
+team's seats in a seeded random order (`startMatch`), so seat-based jobs differ from match to match;
+the puzzle harness keeps seats in order.
 
 Arena puzzles (`instance: 'shared'`) run one runtime for the whole room; `score().teams` ranks them.
 `reveal()` views are sent after a round and shown under the scoreboard.

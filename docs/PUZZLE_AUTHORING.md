@@ -87,7 +87,10 @@ re-sends the view, so you never write reconnect logic.
 
 `init` gets `{ seed, rng, teamId, players, teams, roundIndex }`. `roundIndex` is the round number in
 the match, handy for rotating roles (Ghost Ink's Drawer and Going Once's Seller team rotate on it).
-`ctx` everywhere else carries `teamId`, `players`, `teams`, `elapsedMs`, `rng`, and `comms` (see
+The server deals each team's seats in a fresh random order at the start of every match (and every
+replay), so roles derived from seat and `roundIndex` start from a random player and rotate from
+there. The test harness keeps seats in order, so tests can say which seat holds which job. `ctx`
+everywhere else carries `teamId`, `players`, `teams`, `elapsedMs`, `rng`, and `comms` (see
 Engine-managed comms state).
 
 ### Rules

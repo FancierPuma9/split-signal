@@ -190,6 +190,33 @@ describe('GameServer voice', () => {
     expect(peerIds(host)).toEqual([guest.id]);
   });
 
+  it('deals each team its seats in a new random order every match', () => {
+    const host = client();
+    host.send({ type: 'room.create', name: 'Host' });
+    const guest = client();
+    guest.send({ type: 'room.join', code: host.room!.code, name: 'Guest' });
+    host.send({ type: 'lobby.settings', settings: { teamCount: 1, rounds: 1 } });
+    host.send({ type: 'lobby.seat', teamId: 'red' });
+    guest.send({ type: 'lobby.seat', teamId: 'red' });
+    host.send({ type: 'lobby.lock', locked: true });
+    host.send({ type: 'lobby.start' });
+
+    const firstSeat = new Set<string>();
+    for (let match = 0; match < 24; match++) {
+      const players = host.last('match.state')!.match.teams[0]!.players;
+      expect(players.map((p) => p.seat)).toEqual([0, 1]);
+      expect(players.map((p) => p.id).sort()).toEqual([host.id, guest.id].sort());
+      firstSeat.add(players[0]!.id);
+      run(200);
+      guest.send({ type: 'match.action', payload: { type: 'solve' } });
+      run(100);
+      expect(host.last('match.state')?.match.phase).toBe('finished');
+      host.send({ type: 'match.playAgain' });
+    }
+    // Both players got seat 0 at some point (24 identical deals: about 1 in 8 million).
+    expect(firstSeat.size).toBe(2);
+  });
+
   it('relays signaling only between current peers', () => {
     const { host, guest } = lobby();
     const offer = { kind: 'offer' as const, sdp: 'v=0' };
